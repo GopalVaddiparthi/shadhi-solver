@@ -1,0 +1,131 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shaadi Seating Solver — 400-Guest Constraint Optimizer</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #f59e0b; --ok: #10b981; --bad: #ef4444; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+    header { padding: 1.25rem 2rem; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+    h1 { margin: 0; font-size: 1.35rem; color: var(--accent); }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+    input, button { padding: 0.55rem 0.9rem; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 0.9rem; }
+    input#apiUrl { width: 260px; }
+    button.primary { background: var(--accent); color: #0f172a; font-weight: 700; border: none; cursor: pointer; }
+    button.primary:disabled { opacity: 0.6; cursor: wait; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; padding: 1.25rem 2rem; }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1.1rem; }
+    .stat .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .val { font-size: 1.45rem; font-weight: 700; margin-top: 0.25rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem; padding: 0 2rem 2rem; }
+    .table-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; }
+    .table-card.violated { border-color: var(--bad); }
+    .table-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.6rem; font-weight: 700; }
+    .badge { font-size: 0.75rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: #0f172a; color: var(--accent); }
+    ul.guests { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
+    ul.guests li { display: flex; justify-content: space-between; color: #e2e8f0; border-bottom: 1px solid rgba(51,65,85,0.5); padding-bottom: 0.2rem; }
+    .grp { color: var(--muted); font-size: 0.75rem; }
+    .viol-box { margin-top: 0.5rem; color: var(--bad); font-size: 0.78rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Shaadi Seating Solver (400 Guests)</h1>
+      <div style="color:var(--muted);font-size:0.85rem;">Hard grudges, couples &amp; family affinity optimizer</div>
+    </div>
+    <div class="controls">
+      <input id="apiUrl" value="" placeholder="API URL (blank = same origin)" />
+      <input id="search" placeholder="Filter guest or family..." oninput="renderTables()" />
+      <button class="primary" id="solveBtn" onclick="runDemo()">Solve 400-Guest Wedding</button>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat"><div class="label">Status</div><div class="val" id="stStatus">—</div></div>
+    <div class="stat"><div class="label">Hard Violations</div><div class="val" id="stViol">—</div></div>
+    <div class="stat"><div class="label">Affinity Score</div><div class="val" id="stScore">—</div></div>
+    <div class="stat"><div class="label">Solve Latency</div><div class="val" id="stTime">—</div></div>
+  </section>
+
+  <main class="grid" id="tableGrid"></main>
+
+  <script>
+    let lastAssignments = [];
+
+    function build400GuestScenario() {
+      const families = ["Sharma", "Verma", "Reddy", "Kapoor", "Patel", "Nair", "Rao", "Gupta", "Mehta", "Iyer"];
+      const guests = [];
+      for (let i = 0; i < 400; i++) {
+        const side = i < 200 ? "Bride" : "Groom";
+        const fam = families[Math.floor(i / 10) % families.length];
+        guests.push({ id: `G${String(i).padStart(3, "0")}`, name: `${fam} Guest #${i + 1}`, side, group: `${side}-${fam}` });
+      }
+      const tables = Array.from({ length: 40 }, (_, j) => ({
+        id: `T${String(j).padStart(2, "0")}`,
+        name: `Table ${j + 1}`,
+        capacity: 10
+      }));
+      const must_separate = [];
+      for (let i = 0; i < 60; i += 2) {
+        must_separate.push({ guest_a: `G${String(i).padStart(3, "0")}`, guest_b: `G${String(i + 1).padStart(3, "0")}`, reason: "Old family feud" });
+      }
+      const must_sit_together = [];
+      for (let i = 100; i < 180; i += 2) {
+        must_sit_together.push({ guest_a: `G${String(i).padStart(3, "0")}`, guest_b: `G${String(i + 1).padStart(3, "0")}`, reason: "Couple" });
+      }
+      return { guests, tables, must_separate, must_sit_together, max_iterations: 12000 };
+    }
+
+    async function runDemo() {
+      const btn = document.getElementById("solveBtn");
+      btn.disabled = true;
+      btn.textContent = "Optimizing 400 seats...";
+      try {
+        const base = document.getElementById("apiUrl").value.trim().replace(/\/$/, "");
+        const res = await fetch(`${base}/solve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(build400GuestScenario())
+        });
+        const data = await res.json();
+        document.getElementById("stStatus").textContent = data.status.toUpperCase();
+        document.getElementById("stStatus").style.color = data.hard_violations === 0 ? "var(--ok)" : "var(--bad)";
+        document.getElementById("stViol").textContent = data.hard_violations;
+        document.getElementById("stScore").textContent = data.total_score;
+        document.getElementById("stTime").textContent = `${data.solve_time_ms} ms`;
+        lastAssignments = data.assignments || [];
+        renderTables();
+      } catch (err) {
+        alert("Request failed: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Solve 400-Guest Wedding";
+      }
+    }
+
+    function renderTables() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      const grid = document.getElementById("tableGrid");
+      grid.innerHTML = lastAssignments
+        .filter(t => !q || t.table_name.toLowerCase().includes(q) || t.guests.some(g => g.name.toLowerCase().includes(q) || (g.group || "").toLowerCase().includes(q)))
+        .map(t => `
+          <div class="table-card ${t.violations.length ? "violated" : ""}">
+            <div class="table-head">
+              <span>${t.table_name} (${t.guests.length}/${t.capacity})</span>
+              <span class="badge">Score: ${t.score}</span>
+            </div>
+            <ul class="guests">
+              ${t.guests.map(g => `<li><span>${g.name}</span><span class="grp">${g.group || ""}</span></li>`).join("")}
+            </ul>
+            ${t.violations.length ? `<div class="viol-box">${t.violations.join("; ")}</div>` : ""}
+          </div>
+        `).join("");
+    }
+
+    window.addEventListener("DOMContentLoaded", runDemo);
+  </script>
+</body>
+</html>

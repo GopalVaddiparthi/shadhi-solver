@@ -1,0 +1,28 @@
+{
+    "mcpServers":  {
+                       "awslabs.aws-serverless-mcp-server":  {
+                                                                 "args":  [
+                                                                              "-m",
+                                                                              "awslabs.aws_serverless_mcp_server.server"
+                                                                          ],
+                                                                 "env":  {
+                                                                             "AWS_REGION":  "ap-south-1",
+                                                                             "FASTMCP_LOG_LEVEL":  "ERROR",
+                                                                             "AWS_PROFILE":  "default"
+                                                                         },
+                                                                 "command":  "D:\\aws project\\shadhi-solver\\.venv\\Scripts\\python.exe"
+                                                             },
+                       "awslabs.aws-documentation-mcp-server":  {
+                                                                    "args":  [
+                                                                                 "-m",
+                                                                                 "awslabs.aws_documentation_mcp_server.server"
+                                                                             ],
+                                                                    "env":  {
+                                                                                "AWS_REGION":  "ap-south-1",
+                                                                                "FASTMCP_LOG_LEVEL":  "ERROR",
+                                                                                "AWS_PROFILE":  "default"
+                                                                            },
+                                                                    "command":  "D:\\aws project\\shadhi-solver\\.venv\\Scripts\\python.exe"
+                                                                }
+                   }
+}
