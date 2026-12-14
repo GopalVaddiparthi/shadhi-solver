@@ -6,3 +6,7 @@ __pycache__/
 .env
 *.csv
 .aws-sam/
+frontend/node_modules/
+frontend/*.tsbuildinfo
+dist/lambda_pkg/
+scripts/sweep_checkpoint.json

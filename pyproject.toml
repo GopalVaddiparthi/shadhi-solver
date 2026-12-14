@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.14.4",
+    "pywebview>=5.0",
 ]
 
 [project.scripts]

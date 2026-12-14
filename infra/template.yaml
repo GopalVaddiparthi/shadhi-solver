@@ -1,6 +1,6 @@
-﻿AWSTemplateFormatVersion: '2010-09-09'
+AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Shadhi Seating Solver - 400-Guest Constraint Optimization API
+Description: Shaadi Seating Solver - Step Functions Express & HTTP API Architecture
 
 Globals:
   Function:
@@ -11,7 +11,7 @@ Globals:
       - x86_64
 
 Resources:
-  ShadhiSolverApi:
+  ShaadiSolverHttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
@@ -24,27 +24,166 @@ Resources:
           - GET
           - POST
           - OPTIONS
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 20
+        ThrottlingBurstLimit: 40
 
-  ShadhiSolverFunction:
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LambdaCloudWatchLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/*"
+
+  ValidateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src/
+      Handler: shadhi_solver.handler.validate_and_normalize_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+
+  SolverFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../src/
+      Handler: shadhi_solver.handler.optimize_seating_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+
+  HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../src/
       Handler: shadhi_solver.handler.lambda_handler
+      Role: !GetAtt LambdaExecutionRole.Arn
       Events:
-        SolvePost:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref ShadhiSolverApi
-            Path: /solve
-            Method: POST
         HealthGet:
           Type: HttpApi
           Properties:
-            ApiId: !Ref ShadhiSolverApi
+            ApiId: !Ref ShaadiSolverHttpApi
             Path: /health
             Method: GET
+
+  ShaadiWorkflowLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vendedlogs/states/${AWS::StackName}-ShaadiSeatingWorkflow"
+      RetentionInDays: 14
+
+  ShaadiWorkflowRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeShaadiSolverLambdas
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource:
+                  - !GetAtt ValidateFunction.Arn
+                  - !GetAtt SolverFunction.Arn
+        - PolicyName: ExpressWorkflowLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+                Resource: "*"
+
+  ShaadiSeatingWorkflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub "${AWS::StackName}-ShaadiSeatingWorkflow"
+      Type: EXPRESS
+      DefinitionUri: statemachine.asl.json
+      DefinitionSubstitutions:
+        ValidateFunctionArn: !GetAtt ValidateFunction.Arn
+        SolverFunctionArn: !GetAtt SolverFunction.Arn
+      Role: !GetAtt ShaadiWorkflowRole.Arn
+      Logging:
+        Level: ERROR
+        IncludeExecutionData: false
+        Destinations:
+          - CloudWatchLogsLogGroup:
+              LogGroupArn: !GetAtt ShaadiWorkflowLogGroup.Arn
+
+  ApiGatewayStepFunctionsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: apigateway.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: StartShaadiSyncExecution
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - states:StartSyncExecution
+                Resource: !Ref ShaadiSeatingWorkflow
+
+  SolveStepFunctionsIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ShaadiSolverHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationSubtype: StepFunctions-StartSyncExecution
+      CredentialsArn: !GetAtt ApiGatewayStepFunctionsRole.Arn
+      PayloadFormatVersion: '1.0'
+      RequestParameters:
+        Input: $request.body
+        StateMachineArn: !Ref ShaadiSeatingWorkflow
+
+  SolveStepFunctionsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ShaadiSolverHttpApi
+      RouteKey: POST /solve
+      Target: !Sub "integrations/${SolveStepFunctionsIntegration}"
 
 Outputs:
   ApiEndpoint:
     Description: HTTP API endpoint URL
-    Value: !Sub "https://${ShadhiSolverApi}.execute-api.${AWS::Region}.amazonaws.com"
+    Value: !Sub "https://${ShaadiSolverHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  StateMachineArn:
+    Description: Step Functions Synchronous Express Workflow ARN
+    Value: !Ref ShaadiSeatingWorkflow
+  SolverFunctionName:
+    Description: Name of the O(1) Simulated Annealing Solver Lambda function
+    Value: !Ref SolverFunction

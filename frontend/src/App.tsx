@@ -1,0 +1,249 @@
+import { useCallback, useEffect, useState } from "react";
+import { checkHealth, solveSeatingApi } from "./api/solverClient";
+import { FloorPlanStep } from "./components/FloorPlanStep";
+import { GuestsStep } from "./components/GuestsStep";
+import { Header } from "./components/Header";
+import { RulesStep } from "./components/RulesStep";
+import { StepperNav, type StepId } from "./components/StepperNav";
+import { buildDefaultTables, buildRoyalWeddingPreset } from "./data/royalPreset";
+import { applyGuestSwapOrMove } from "./utils/floorPlanUtils";
+import type {
+  ConstraintRule,
+  Guest,
+  SolveRequest,
+  SolveResponse,
+  Table,
+} from "./types/solver";
+
+function getDefaultApiUrl(): string {
+  if (typeof window !== "undefined") {
+    const { hostname, origin } = window.location;
+    if (hostname === "127.0.0.1" || hostname === "localhost") {
+      return origin;
+    }
+    if (origin.startsWith("http")) {
+      return origin;
+    }
+  }
+  return "http://127.0.0.1:8000";
+}
+
+export function App() {
+  const [apiUrl, setApiUrl] = useState(getDefaultApiUrl);
+  const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
+  const [step, setStep] = useState<StepId>(1);
+
+  const [guests, setGuests] = useState<Guest[]>([]);
+  const [tables, setTables] = useState<Table[]>(() => buildDefaultTables());
+  const [constraints, setConstraints] = useState<ConstraintRule[]>([]);
+  const [autoConverge, setAutoConverge] = useState(true);
+  const [maxIterations, setMaxIterations] = useState(25_000);
+
+  const [solving, setSolving] = useState(false);
+  const [solveError, setSolveError] = useState<string | null>(null);
+  const [solution, setSolution] = useState<SolveResponse | null>(null);
+  const [resetKey, setResetKey] = useState(0);
+
+  const handleCheckHealth = useCallback(async () => {
+    const ok = await checkHealth(apiUrl);
+    setApiHealthy(ok);
+  }, [apiUrl]);
+
+  const handleLoadPreset = useCallback(() => {
+    const preset = buildRoyalWeddingPreset();
+    setGuests(preset.guests);
+    setTables(preset.tables);
+    setConstraints(preset.constraints);
+    setSolution(null);
+    setSolveError(null);
+  }, []);
+
+  const handleClearAll = useCallback(() => {
+    setGuests([]);
+    setConstraints([]);
+    setSolution(null);
+    setSolveError(null);
+    setResetKey((k) => k + 1);
+  }, []);
+
+  const handleResetWorkspace = useCallback(() => {
+    setGuests([]);
+    setTables(buildDefaultTables());
+    setConstraints([]);
+    setSolution(null);
+    setSolveError(null);
+    setStep(1);
+    setResetKey((k) => k + 1);
+  }, []);
+
+  useEffect(() => {
+    (window as unknown as Record<string, unknown>).__shaadiDemo = {
+      loadGuests: (nextGuests: Guest[]) => {
+        setGuests(nextGuests);
+        setSolution(null);
+        setSolveError(null);
+      },
+      addRule: (rule: ConstraintRule) => {
+        setConstraints((prev) => [rule, ...prev]);
+        setSolution(null);
+      },
+      setStep: (nextStep: StepId) => setStep(nextStep),
+      reset: handleResetWorkspace,
+    };
+    return () => {
+      delete (window as unknown as Record<string, unknown>).__shaadiDemo;
+    };
+  }, [handleResetWorkspace]);
+
+  const handleAddGuest = useCallback((guest: Guest) => {
+    setGuests((prev) => [guest, ...prev]);
+    setSolution(null);
+  }, []);
+
+  const handleRemoveGuest = useCallback((guestId: string) => {
+    setGuests((prev) => prev.filter((g) => g.id !== guestId));
+    setConstraints((prev) =>
+      prev.filter((r) => r.guest_a !== guestId && r.guest_b !== guestId)
+    );
+    setSolution(null);
+  }, []);
+
+  const handleReplaceGuests = useCallback((nextGuests: Guest[]) => {
+    const validIds = new Set(nextGuests.map((g) => g.id));
+    setGuests(nextGuests);
+    setConstraints((prev) =>
+      prev.filter(
+        (r) =>
+          validIds.has(r.guest_a) &&
+          (r.type === "zone_preference" || (r.guest_b ? validIds.has(r.guest_b) : false))
+      )
+    );
+    setSolution(null);
+  }, []);
+
+  const handleAddRule = useCallback((rule: ConstraintRule) => {
+    setConstraints((prev) => [rule, ...prev]);
+    setSolution(null);
+  }, []);
+
+  const handleRemoveRule = useCallback((ruleId: string) => {
+    setConstraints((prev) => prev.filter((r) => r.id !== ruleId));
+    setSolution(null);
+  }, []);
+
+  const handleSwapOrMoveGuest = useCallback(
+    (
+      sourceTableId: string,
+      sourceGuestId: string,
+      targetTableId: string,
+      targetGuestId: string | null
+    ) => {
+      setSolution((prev) =>
+        prev
+          ? applyGuestSwapOrMove(
+              prev,
+              constraints,
+              sourceTableId,
+              sourceGuestId,
+              targetTableId,
+              targetGuestId
+            )
+          : prev
+      );
+    },
+    [constraints]
+  );
+
+  const handleOptimize = useCallback(async () => {
+    setSolving(true);
+    setSolveError(null);
+    try {
+      const payload: SolveRequest = {
+        guests,
+        tables,
+        constraints,
+        same_group_bonus: 2.0,
+        vip_mandap_bonus: 5.0,
+        seed: 42,
+        auto_converge: autoConverge,
+        max_time_ms: 8000,
+        iterations: autoConverge ? null : maxIterations,
+      };
+      const result = await solveSeatingApi(apiUrl, payload);
+      setSolution(result);
+      setApiHealthy(true);
+    } catch (err) {
+      setSolveError(err instanceof Error ? err.message : "Failed to optimize seating");
+    } finally {
+      setSolving(false);
+    }
+  }, [apiUrl, autoConverge, constraints, guests, maxIterations, tables]);
+
+  return (
+    <div className="min-h-screen bg-ivory text-charcoal">
+      <Header
+        apiUrl={apiUrl}
+        onApiUrlChange={(url) => {
+          setApiUrl(url);
+          setApiHealthy(null);
+        }}
+        apiHealthy={apiHealthy}
+        onCheckHealth={handleCheckHealth}
+        onLoadPreset={handleLoadPreset}
+        onResetWorkspace={handleResetWorkspace}
+      />
+
+      <StepperNav
+        currentStep={step}
+        onStepChange={setStep}
+        guestCount={guests.length}
+        ruleCount={constraints.length}
+        hasSolution={solution !== null}
+      />
+
+      <main key={resetKey} className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {step === 1 && (
+          <GuestsStep
+            guests={guests}
+            tables={tables}
+            onAddGuest={handleAddGuest}
+            onRemoveGuest={handleRemoveGuest}
+            onReplaceGuests={handleReplaceGuests}
+            onClearAll={handleClearAll}
+            onNextStep={() => setStep(2)}
+          />
+        )}
+
+        {step === 2 && (
+          <RulesStep
+            guests={guests}
+            constraints={constraints}
+            onAddRule={handleAddRule}
+            onRemoveRule={handleRemoveRule}
+            onPrevStep={() => setStep(1)}
+            onNextStep={() => setStep(3)}
+          />
+        )}
+
+        {step === 3 && (
+          <FloorPlanStep
+            guestCount={guests.length}
+            tableCount={tables.length}
+            autoConverge={autoConverge}
+            onAutoConvergeChange={setAutoConverge}
+            maxIterations={maxIterations}
+            onMaxIterationsChange={setMaxIterations}
+            solving={solving}
+            error={solveError}
+            solution={solution}
+            onOptimize={handleOptimize}
+            onSwapOrMoveGuest={handleSwapOrMoveGuest}
+            onPrevStep={() => setStep(2)}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,67 @@
+{
+  "must_separate": {
+    "total": 79800,
+    "solvable": 79620,
+    "solvable_passed": 79620,
+    "impossible": 180,
+    "impossible_passed": 180,
+    "failures": 0,
+    "min_ms": 41.33,
+    "median_ms": 99.09,
+    "mean_ms": 99.38,
+    "p99_ms": 152.27,
+    "max_ms": 256.24
+  },
+  "must_sit_together": {
+    "total": 79800,
+    "solvable": 64800,
+    "solvable_passed": 64800,
+    "impossible": 15000,
+    "impossible_passed": 15000,
+    "failures": 0,
+    "min_ms": 42.64,
+    "median_ms": 325.56,
+    "mean_ms": 296.28,
+    "p99_ms": 464.96,
+    "max_ms": 2316.96
+  },
+  "prefer_together": {
+    "total": 79800,
+    "solvable": 64800,
+    "solvable_passed": 64800,
+    "impossible": 15000,
+    "impossible_passed": 15000,
+    "failures": 0,
+    "min_ms": 40.1,
+    "median_ms": 101.13,
+    "mean_ms": 119.87,
+    "p99_ms": 258.04,
+    "max_ms": 318.75
+  },
+  "zone_preference": {
+    "total": 2000,
+    "solvable": 1840,
+    "solvable_passed": 1840,
+    "impossible": 160,
+    "impossible_passed": 160,
+    "failures": 0,
+    "min_ms": 42.11,
+    "median_ms": 88.68,
+    "mean_ms": 91.02,
+    "p99_ms": 150.26,
+    "max_ms": 194.37
+  },
+  "multi_condition": {
+    "total": 2500,
+    "solvable": 2000,
+    "solvable_passed": 2000,
+    "impossible": 500,
+    "impossible_passed": 500,
+    "failures": 0,
+    "min_ms": 51.0,
+    "median_ms": 239.46,
+    "mean_ms": 317.1,
+    "p99_ms": 650.5,
+    "max_ms": 730.36
+  }
+}
