@@ -1,5 +1,14 @@
-import { useMemo, useState } from "react";
-import { Heart, MapPin, Plus, ShieldAlert, Sparkles, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import {
+  Heart,
+  MapPin,
+  Plus,
+  ShieldAlert,
+  Sparkles,
+  Upload,
+  Utensils,
+  X,
+} from "lucide-react";
 import {
   VALID_ZONES,
   ZONE_LABELS,
@@ -8,20 +17,130 @@ import {
   type Guest,
   type ZoneType,
 } from "../types/solver";
+import { analyzeSmartInsights } from "../utils/semanticInsights";
 
 interface RulesStepProps {
   guests: Guest[];
   constraints: ConstraintRule[];
   onAddRule: (rule: ConstraintRule) => void;
+  onAddRules: (rules: ConstraintRule[]) => void;
+  onAutoApplySmartRules: () => number;
   onRemoveRule: (ruleId: string) => void;
   onPrevStep: () => void;
   onNextStep: () => void;
 }
 
+function parseCsvLine(line: string): string[] {
+  const cols: string[] = [];
+  let current = "";
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cols.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cols.push(current.trim());
+  return cols;
+}
+
+function parseConditionType(raw: string): ConstraintType | null {
+  const norm = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (norm === "must separate" || norm === "grudge") return "must_separate";
+  if (norm === "must sit together" || norm === "couple") return "must_sit_together";
+  if (norm === "prefer together" || norm === "soft bond") return "prefer_together";
+  if (norm === "zone preference" || norm === "zone") return "zone_preference";
+  return null;
+}
+
+function parseZoneName(raw: string): ZoneType | null {
+  const norm = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  if (norm === "mandap front") return "mandap_front";
+  if (norm === "bride pavilion" || norm === "family wing") return "bride_pavilion";
+  if (norm === "groom pavilion") return "groom_pavilion";
+  if (
+    norm === "buffet zone" ||
+    norm === "central courtyard" ||
+    norm === "general" ||
+    norm === "buffet proximity" ||
+    norm === "near buffet" ||
+    norm === "buffet"
+  ) {
+    return "buffet_zone";
+  }
+  if (norm === "garden lounge" || norm === "friends lounge") return "garden_lounge";
+  return null;
+}
+
+function parsePriorityWeight(raw: string): number {
+  const norm = raw.trim().toLowerCase();
+  if (!norm) return 50;
+  if (norm === "high" || norm === "must" || norm === "vip") return 100;
+  if (norm === "medium" || norm === "normal") return 50;
+  if (norm === "low") return 20;
+  const num = Number(norm);
+  return Number.isFinite(num) && num >= 0 ? Math.min(1000, num) : 50;
+}
+
+function formatGuestOption(g: Guest): string {
+  const rel = (g.relation || g.role || "").trim();
+  const sideLabel = g.side.charAt(0).toUpperCase() + g.side.slice(1);
+  if (rel) {
+    return `${g.name} — ${rel} (${g.id})`;
+  }
+  return `${g.name} • ${sideLabel} (${g.id})`;
+}
+
+const RELATION_PRESETS: Array<{
+  label: string;
+  type: ConstraintType;
+  zone?: ZoneType;
+  weight: number;
+  reason: string;
+}> = [
+  {
+    label: "Grandparents / Married Couple",
+    type: "must_sit_together",
+    weight: 100,
+    reason: "Grandparents / Married Couple",
+  },
+  {
+    label: "Caretaker & Elder",
+    type: "must_sit_together",
+    weight: 100,
+    reason: "Caretaker & Elder",
+  },
+  {
+    label: "Family Dispute",
+    type: "must_separate",
+    weight: 100,
+    reason: "Family Dispute",
+  },
+  {
+    label: "Near Buffet (Elderly)",
+    type: "zone_preference",
+    zone: "buffet_zone",
+    weight: 90,
+    reason: "Near Buffet (Elderly)",
+  },
+];
+
 export function RulesStep({
   guests,
   constraints,
   onAddRule,
+  onAddRules,
+  onAutoApplySmartRules,
   onRemoveRule,
   onPrevStep,
   onNextStep,
@@ -35,6 +154,8 @@ export function RulesStep({
   const [weight, setWeight] = useState(25);
   const [reason, setReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
+  const rulesFileRef = useRef<HTMLInputElement | null>(null);
 
   const isSoftRule = ruleType === "prefer_together" || ruleType === "zone_preference";
 
@@ -181,6 +302,132 @@ export function RulesStep({
     setReason("");
   }
 
+  const smartInsights = useMemo(() => analyzeSmartInsights(guests), [guests]);
+
+  function handleAutoApplySmart() {
+    setFormError(null);
+    const count = onAutoApplySmartRules();
+    setImportStatus(
+      count > 0
+        ? `Applied ${count} smart Buffet & VIP zone rule(s).`
+        : "All detected Grandparents / VIP Elders already have zone rules."
+    );
+  }
+
+  async function handleImportRulesCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    setFormError(null);
+    setImportStatus(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (lines.length < 2) throw new Error("Rules CSV must contain a header and at least one row");
+
+      const headers = parseCsvLine(lines[0]).map((h) =>
+        h.trim().toLowerCase().replace(/[_/\\-]+/g, " ").replace(/\s+/g, " ")
+      );
+      const findCol = (aliases: string[]): number => headers.findIndex((h) => aliases.includes(h));
+
+      const condCol = findCol(["condition", "rule type", "type"]);
+      const g1IdCol = findCol(["guest a id", "guest 1", "guest a", "guest"]);
+      const g1NameCol = findCol(["guest a name", "guest 1 name"]);
+      const g2IdCol = findCol([
+        "guest b id",
+        "guest 2 or zone",
+        "guest 2",
+        "guest b",
+        "zone",
+        "target zone",
+      ]);
+      const g2NameCol = findCol(["guest b name", "guest 2 name"]);
+      const prioCol = findCol(["priority", "weight"]);
+      const reasonCol = findCol(["reason", "note", "notes", "relation"]);
+
+      const byName = new Map<string, Guest>();
+      for (const g of guests) {
+        byName.set(g.name.trim().toLowerCase(), g);
+      }
+
+      const resolveGuest = (idOrName: string, nameFallback = ""): Guest | undefined => {
+        const cleaned = idOrName.trim();
+        if (cleaned) {
+          const hit = guestMap.get(cleaned) ?? byName.get(cleaned.toLowerCase());
+          if (hit) return hit;
+        }
+        const fb = nameFallback.trim();
+        if (fb) return guestMap.get(fb) ?? byName.get(fb.toLowerCase());
+        return undefined;
+      };
+
+      const imported: ConstraintRule[] = [];
+      let skipped = 0;
+
+      lines.slice(1).forEach((line, idx) => {
+        const cols = parseCsvLine(line);
+        const rawCond = cols[condCol >= 0 ? condCol : 0] ?? "";
+        const rawG1 = cols[g1IdCol >= 0 ? g1IdCol : 1] ?? "";
+        const rawG1Name = g1NameCol >= 0 ? (cols[g1NameCol] ?? "") : "";
+        const rawG2 = cols[g2IdCol >= 0 ? g2IdCol : 2] ?? "";
+        const rawG2Name = g2NameCol >= 0 ? (cols[g2NameCol] ?? "") : "";
+        const rawPrio = prioCol >= 0 ? (cols[prioCol] ?? "") : "";
+        const rawReason = reasonCol >= 0 ? (cols[reasonCol] ?? "") : "";
+
+        const cond = parseConditionType(rawCond);
+        const ga = resolveGuest(rawG1, rawG1Name);
+        if (!cond || !ga) {
+          skipped += 1;
+          return;
+        }
+
+        const ruleId = `CSV_RULE_${Date.now().toString(36).toUpperCase()}_${idx + 1}`;
+        const w = parsePriorityWeight(rawPrio);
+        const note = rawReason.trim() || null;
+
+        if (cond === "zone_preference") {
+          const z = parseZoneName(rawG2) ?? parseZoneName(rawG2Name);
+          if (!z) {
+            skipped += 1;
+            return;
+          }
+          imported.push({
+            id: ruleId,
+            type: cond,
+            guest_a: ga.id,
+            target_zone: z,
+            weight: w,
+            reason: note,
+          });
+        } else {
+          const gb = resolveGuest(rawG2, rawG2Name);
+          if (!gb || gb.id === ga.id) {
+            skipped += 1;
+            return;
+          }
+          imported.push({
+            id: ruleId,
+            type: cond,
+            guest_a: ga.id,
+            guest_b: gb.id,
+            weight: w,
+            reason: note,
+          });
+        }
+      });
+
+      if (imported.length > 0) {
+        onAddRules(imported);
+      }
+      setImportStatus(
+        `Imported ${imported.length} rule(s)${skipped > 0 ? ` (${skipped} unmatched/skipped)` : ""}.`
+      );
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : "Failed to parse Rules CSV");
+    } finally {
+      e.target.value = "";
+    }
+  }
+
   function guestLabel(id: string | null | undefined): string {
     if (!id) return "—";
     const g = guestMap.get(id);
@@ -191,13 +438,51 @@ export function RulesStep({
     <section className="space-y-6">
       {/* Visual Rule Builder */}
       <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
-        <h2 className="font-display text-lg font-bold text-maroon">
-          Constraint &amp; Affinity Rule Builder
-        </h2>
-        <p className="mb-4 text-xs text-charcoal/65">
-          Hard rules (`must_separate`, `must_sit_together`) enforce zero-violation seating; soft rules
-          (`prefer_together`, `zone_preference`) guide affinity optimization.
-        </p>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-maroon">
+              Constraint &amp; Affinity Rule Builder
+            </h2>
+            <p className="text-xs text-charcoal/65">
+              Hard rules enforce zero-violation seating; soft rules guide affinity &amp; zone
+              optimization.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={rulesFileRef}
+              type="file"
+              accept=".csv"
+              onChange={handleImportRulesCsv}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => rulesFileRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/50 bg-ivory px-3 py-1.5 text-xs font-semibold text-maroon transition hover:bg-gold/10"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import Rules CSV
+            </button>
+            {(smartInsights.buffetElders.length > 0 || smartInsights.vipMandap.length > 0) && (
+              <button
+                type="button"
+                onClick={handleAutoApplySmart}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+              >
+                <Utensils className="h-3.5 w-3.5" />
+                Auto-Apply Smart Buffet &amp; VIP Rules (
+                {smartInsights.buffetElders.length + smartInsights.vipMandap.length})
+              </button>
+            )}
+          </div>
+        </div>
+
+        {importStatus && (
+          <div className="mb-3 rounded-lg border border-emerald/40 bg-emerald/10 px-3 py-2 text-xs font-medium text-emerald">
+            {importStatus}
+          </div>
+        )}
 
         {formError && (
           <div className="mb-3 rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs font-medium text-crimson">
@@ -211,6 +496,26 @@ export function RulesStep({
             <span>{preAddWarning}</span>
           </div>
         )}
+
+        {/* Quick Relation Presets */}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold text-charcoal/65">Quick Relation Presets:</span>
+          {RELATION_PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => {
+                setRuleType(preset.type);
+                if (preset.zone) setTargetZone(preset.zone);
+                setWeight(preset.weight);
+                setReason(preset.reason);
+              }}
+              className="cursor-pointer rounded-full border border-gold/45 bg-ivory px-2.5 py-1 text-[11px] font-semibold text-maroon transition hover:bg-gold/15"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
 
         <form onSubmit={handleAdd} className="grid grid-cols-1 gap-3 sm:grid-cols-6">
           <div className="sm:col-span-2">
@@ -255,7 +560,7 @@ export function RulesStep({
             >
               {filteredGuestsA.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name} ({g.id})
+                  {formatGuestOption(g)}
                 </option>
               ))}
             </select>
@@ -307,7 +612,7 @@ export function RulesStep({
               >
                 {filteredGuestsB.map((g) => (
                   <option key={g.id} value={g.id}>
-                    {g.name} ({g.id})
+                    {formatGuestOption(g)}
                   </option>
                 ))}
               </select>
@@ -331,11 +636,11 @@ export function RulesStep({
 
           <div className={isSoftRule ? "sm:col-span-4" : "sm:col-span-5"}>
             <label className="mb-1 block text-xs font-semibold text-charcoal/70">
-              Reason / Planner Note
+              Relation / Reason (Optional)
             </label>
             <input
               type="text"
-              placeholder="e.g. Old family feud, Newlyweds, Elder mandap view..."
+              placeholder="e.g. Grandparents / Married Couple, Caretaker & Elder, Near Buffet..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               className="w-full rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
@@ -442,12 +747,15 @@ export function RulesStep({
                       {isZone ? (
                         <>
                           <strong>Zone:</strong> {guestLabel(rule.guest_a)} &rarr;{" "}
-                          {rule.target_zone} (w:{rule.weight})
+                          {ZONE_LABELS[rule.target_zone as ZoneType]?.label ?? rule.target_zone}{" "}
+                          (w:{rule.weight})
+                          {rule.reason ? ` — ${rule.reason}` : ""}
                         </>
                       ) : (
                         <>
                           <strong>Prefer:</strong> {guestLabel(rule.guest_a)} +{" "}
                           {guestLabel(rule.guest_b)} (w:{rule.weight})
+                          {rule.reason ? ` — ${rule.reason}` : ""}
                         </>
                       )}
                     </span>

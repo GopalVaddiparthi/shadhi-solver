@@ -7,6 +7,7 @@ import { RulesStep } from "./components/RulesStep";
 import { StepperNav, type StepId } from "./components/StepperNav";
 import { buildDefaultTables, buildRoyalWeddingPreset } from "./data/royalPreset";
 import { applyGuestSwapOrMove } from "./utils/floorPlanUtils";
+import { buildSmartZoneRules } from "./utils/semanticInsights";
 import type {
   ConstraintRule,
   Guest,
@@ -126,6 +127,21 @@ export function App() {
     setSolution(null);
   }, []);
 
+  const handleAddRules = useCallback((newRules: ConstraintRule[]) => {
+    if (newRules.length === 0) return;
+    setConstraints((prev) => [...newRules, ...prev]);
+    setSolution(null);
+  }, []);
+
+  const handleAutoApplySmartRules = useCallback(() => {
+    const smartRules = buildSmartZoneRules(guests, tables, constraints);
+    if (smartRules.length > 0) {
+      setConstraints((prev) => [...smartRules, ...prev]);
+      setSolution(null);
+    }
+    return smartRules.length;
+  }, [constraints, guests, tables]);
+
   const handleRemoveRule = useCallback((ruleId: string) => {
     setConstraints((prev) => prev.filter((r) => r.id !== ruleId));
     setSolution(null);
@@ -209,6 +225,7 @@ export function App() {
             onAddGuest={handleAddGuest}
             onRemoveGuest={handleRemoveGuest}
             onReplaceGuests={handleReplaceGuests}
+            onAutoApplySmartRules={handleAutoApplySmartRules}
             onClearAll={handleClearAll}
             onNextStep={() => setStep(2)}
           />
@@ -219,6 +236,8 @@ export function App() {
             guests={guests}
             constraints={constraints}
             onAddRule={handleAddRule}
+            onAddRules={handleAddRules}
+            onAutoApplySmartRules={handleAutoApplySmartRules}
             onRemoveRule={handleRemoveRule}
             onPrevStep={() => setStep(1)}
             onNextStep={() => setStep(3)}

@@ -3,7 +3,7 @@ export type ZoneType =
   | "mandap_front"
   | "bride_pavilion"
   | "groom_pavilion"
-  | "central_courtyard"
+  | "buffet_zone"
   | "garden_lounge";
 export type ConstraintType =
   | "must_separate"
@@ -15,7 +15,7 @@ export const VALID_ZONES: readonly ZoneType[] = [
   "mandap_front",
   "bride_pavilion",
   "groom_pavilion",
-  "central_courtyard",
+  "buffet_zone",
   "garden_lounge",
 ] as const;
 
@@ -32,13 +32,13 @@ export const ZONE_LABELS: Record<ZoneType, { label: string; subtitle: string }> 
     label: "Groom Pavilion",
     subtitle: "T17–T24 • Right wing for groom's family & baraat elders",
   },
-  central_courtyard: {
-    label: "Central Courtyard",
-    subtitle: "T25–T32 • Center hall for colleagues, neighbors & honoured guests",
+  buffet_zone: {
+    label: "Buffet Zone",
+    subtitle: "T25–T32 • Central dining & wheelchair/elder-accessible zone",
   },
   garden_lounge: {
     label: "Garden Lounge",
-    subtitle: "T33–T40 • Rear lounge for college friends, sangeet & dance crew",
+    subtitle: "T33–T40 • Rear youth, college friends & music lounge",
   },
 };
 
@@ -51,9 +51,12 @@ export interface Guest {
   name: string;
   side: SideType;
   group?: string | null;
+  relation?: string;
+  role?: string;
   vip: boolean;
   dietary?: string | null;
-  notes?: string | null;
+  special_note?: string;
+  notes?: string;
   fixed_table_id?: string | null;
 }
 

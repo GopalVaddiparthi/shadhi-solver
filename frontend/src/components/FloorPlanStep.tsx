@@ -61,7 +61,7 @@ export function FloorPlanStep({
       mandap_front: [],
       bride_pavilion: [],
       groom_pavilion: [],
-      central_courtyard: [],
+      buffet_zone: [],
       garden_lounge: [],
     };
     const assignments = solution?.assignments ?? [];
@@ -70,7 +70,7 @@ export function FloorPlanStep({
       const zoneKey: ZoneType =
         assignment.zone && VALID_ZONES.includes(assignment.zone)
           ? assignment.zone
-          : "central_courtyard";
+          : "buffet_zone";
       if (!groups[zoneKey]) {
         groups[zoneKey] = [];
       }

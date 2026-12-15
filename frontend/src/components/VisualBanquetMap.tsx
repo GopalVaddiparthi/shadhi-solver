@@ -9,6 +9,7 @@ import {
   MapPin,
   Search,
   Sparkles,
+  Utensils,
   X,
 } from "lucide-react";
 import { VALID_ZONES, ZONE_LABELS, type Guest, type SolveResponse, type TableAssignment, type ZoneType } from "../types/solver";
@@ -109,14 +110,14 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
       mandap_front: [],
       bride_pavilion: [],
       groom_pavilion: [],
-      central_courtyard: [],
+      buffet_zone: [],
       garden_lounge: [],
     };
 
     for (const t of visibleTables) {
       if (!t) continue;
       const key: ZoneType =
-        t.zone && VALID_ZONES.includes(t.zone) ? t.zone : "central_courtyard";
+        t.zone && VALID_ZONES.includes(t.zone) ? t.zone : "buffet_zone";
       if (!grouped[key]) grouped[key] = [];
       grouped[key].push(t);
     }
@@ -403,9 +404,19 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
             <span className="rounded-full bg-ivory/15 px-2 py-0.5 capitalize">
               {hoveredSeat.guest.side}
             </span>
+            {(hoveredSeat.guest.relation || hoveredSeat.guest.role) && (
+              <span className="rounded-full bg-gold/25 px-2 py-0.5 font-semibold text-gold-light">
+                {hoveredSeat.guest.relation || hoveredSeat.guest.role}
+              </span>
+            )}
             {hoveredSeat.guest.group && (
               <span className="rounded-full bg-gold/20 px-2 py-0.5 text-gold-light">
                 {hoveredSeat.guest.group}
+              </span>
+            )}
+            {(hoveredSeat.guest.notes || hoveredSeat.guest.special_note) && (
+              <span className="rounded-full bg-amber-500/30 px-2 py-0.5 font-semibold text-amber-200">
+                {hoveredSeat.guest.notes || hoveredSeat.guest.special_note}
               </span>
             )}
             {hoveredSeat.guest.dietary && (
@@ -478,12 +489,12 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
               </div>
             )}
 
-            {/* Row 2: Middle Wings (Bride Pavilion | Central Courtyard | Groom Pavilion) */}
+            {/* Row 2: Middle Wings (Bride Pavilion | Buffet Zone | Groom Pavilion) */}
             {(showZone("bride_pavilion") ||
-              showZone("central_courtyard") ||
+              showZone("buffet_zone") ||
               showZone("groom_pavilion")) &&
               (zones.bride_pavilion.length > 0 ||
-                zones.central_courtyard.length > 0 ||
+                zones.buffet_zone.length > 0 ||
                 zones.groom_pavilion.length > 0) && (
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
                   {showZone("bride_pavilion") && (
@@ -502,18 +513,29 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
                     </div>
                   )}
 
-                  {showZone("central_courtyard") && (
-                    <div className="rounded-xl border border-gold/40 bg-ivory-card/70 p-4">
-                      <div className="mb-3 flex items-center justify-between border-b border-gold/30 pb-1.5">
+                  {showZone("buffet_zone") && (
+                    <div className="space-y-3 rounded-xl border-2 border-amber-500/45 bg-amber-50/40 p-4">
+                      {/* Architectural Royal Buffet & Dining Pavilion Banner right above Buffet Zone */}
+                      <div className="rounded-xl border border-gold bg-gradient-to-r from-maroon-dark via-maroon to-maroon-dark px-4 py-2.5 text-center text-ivory shadow-sm">
+                        <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold tracking-[0.15em] text-gold-light uppercase">
+                          <Utensils className="h-3.5 w-3.5" />
+                          Wheelchair &amp; Elder Accessible
+                        </div>
+                        <div className="font-display text-sm font-bold tracking-wide text-ivory">
+                          ROYAL BUFFET &amp; DINING PAVILION
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between border-b border-amber-500/30 pb-1.5">
                         <h4 className="font-display text-base font-bold text-maroon">
-                          Central Courtyard (T25–T32)
+                          Buffet Zone (T25–T32)
                         </h4>
                         <span className="text-xs font-semibold text-maroon/70">
-                          {zones.central_courtyard.length}
+                          {zones.buffet_zone.length}
                         </span>
                       </div>
                       <div className="flex flex-wrap justify-center gap-3">
-                        {zones.central_courtyard.map(renderRadialTable)}
+                        {zones.buffet_zone.map(renderRadialTable)}
                       </div>
                     </div>
                   )}
@@ -655,10 +677,23 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
                           <span className="truncate">{guest.name}</span>
                           {guest.vip && <Crown className="h-3.5 w-3.5 shrink-0 text-gold" />}
                         </div>
-                        <div className="mt-0.5 text-[11px] text-charcoal/60">
-                          {guest.group ?? "No group"}
-                          {guest.dietary ? ` • ${guest.dietary}` : ""}
-                          {guest.fixed_table_id ? ` • Pinned (${guest.fixed_table_id})` : ""}
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] text-charcoal/60">
+                          <span>{guest.group ?? "No group"}</span>
+                          {(guest.relation || guest.role) && (
+                            <span className="rounded bg-maroon/10 px-1.5 py-0.2 font-semibold text-maroon">
+                              {guest.relation || guest.role}
+                            </span>
+                          )}
+                          {(guest.notes || guest.special_note) && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.2 font-semibold text-amber-900">
+                              <Utensils className="h-2.5 w-2.5" />
+                              {guest.notes || guest.special_note}
+                            </span>
+                          )}
+                          {guest.dietary && <span>&bull; {guest.dietary}</span>}
+                          {guest.fixed_table_id && (
+                            <span>&bull; Pinned ({guest.fixed_table_id})</span>
+                          )}
                         </div>
                       </div>
 

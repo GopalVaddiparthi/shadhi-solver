@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState } from "react";
-import { Download, Plus, Search, Trash2, Upload, UserCheck } from "lucide-react";
+import { Download, FileSpreadsheet, Plus, Search, Sparkles, Trash2, Upload, UserCheck } from "lucide-react";
 import { MAX_GUESTS, type Guest, type SideType, type Table } from "../types/solver";
+import {
+  analyzeSmartInsights,
+  inferSideFromRelation,
+  isBuffetElderGuest,
+  shouldAutoTagVip,
+} from "../utils/semanticInsights";
 
 interface GuestsStepProps {
   guests: Guest[];
@@ -8,6 +14,7 @@ interface GuestsStepProps {
   onAddGuest: (guest: Guest) => void;
   onRemoveGuest: (guestId: string) => void;
   onReplaceGuests: (guests: Guest[]) => void;
+  onAutoApplySmartRules: () => number;
   onClearAll: () => void;
   onNextStep: () => void;
 }
@@ -36,27 +43,51 @@ function parseCsvLine(line: string): string[] {
   return cols;
 }
 
+function normalizeHeader(h: string): string {
+  return h.trim().toLowerCase().replace(/[_/\\-]+/g, " ").replace(/\s+/g, " ");
+}
+
+function parseSide(raw: string, relationFallback: string): SideType {
+  const s = raw.trim().toLowerCase();
+  if (s === "bride") return "bride";
+  if (s === "groom") return "groom";
+  if (s === "both" || s === "mutual") return "both";
+  return inferSideFromRelation(relationFallback);
+}
+
+function parseBool(raw: string): boolean {
+  const s = raw.trim().toLowerCase();
+  return s === "true" || s === "yes" || s === "1" || s === "y";
+}
+
 export function GuestsStep({
   guests,
   tables,
   onAddGuest,
   onRemoveGuest,
   onReplaceGuests,
+  onAutoApplySmartRules,
   onClearAll,
   onNextStep,
 }: GuestsStepProps) {
   const [name, setName] = useState("");
   const [side, setSide] = useState<SideType>("bride");
   const [group, setGroup] = useState("");
+  const [role, setRole] = useState("");
   const [vip, setVip] = useState(false);
   const [dietary, setDietary] = useState("");
+  const [specialNote, setSpecialNote] = useState("");
   const [fixedTableId, setFixedTableId] = useState("");
 
   const [search, setSearch] = useState("");
   const [sideFilter, setSideFilter] = useState<"all" | SideType>("all");
   const [vipOnly, setVipOnly] = useState(false);
+  const [eldersOnly, setEldersOnly] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [smartApplyMessage, setSmartApplyMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const smartInsights = useMemo(() => analyzeSmartInsights(guests), [guests]);
 
   const stats = useMemo(() => {
     const bride = guests.filter((g) => g.side === "bride").length;
@@ -71,14 +102,17 @@ export function GuestsStep({
     return guests.filter((g) => {
       if (sideFilter !== "all" && g.side !== sideFilter) return false;
       if (vipOnly && !g.vip) return false;
+      if (eldersOnly && !isBuffetElderGuest(g)) return false;
       if (!q) return true;
       return (
         g.name.toLowerCase().includes(q) ||
         g.id.toLowerCase().includes(q) ||
-        (g.group ?? "").toLowerCase().includes(q)
+        (g.group ?? "").toLowerCase().includes(q) ||
+        (g.relation ?? g.role ?? "").toLowerCase().includes(q) ||
+        (g.notes ?? g.special_note ?? "").toLowerCase().includes(q)
       );
     });
-  }, [guests, search, sideFilter, vipOnly]);
+  }, [guests, search, sideFilter, vipOnly, eldersOnly]);
 
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -93,21 +127,46 @@ export function GuestsStep({
       nextId = `G${String(idx).padStart(3, "0")}`;
     }
 
+    const rel = role.trim();
+    const note = specialNote.trim();
     onAddGuest({
       id: nextId,
       name: trimmed,
       side,
       group: group.trim() || null,
-      vip,
+      relation: rel,
+      role: rel,
+      vip: vip || shouldAutoTagVip(rel, note),
       dietary: dietary.trim() || null,
-      notes: null,
+      special_note: note,
+      notes: note,
       fixed_table_id: fixedTableId || null,
     });
     setName("");
     setGroup("");
+    setRole("");
     setVip(false);
     setDietary("");
+    setSpecialNote("");
     setFixedTableId("");
+  }
+
+  function handleDownloadEasyTemplate() {
+    const rows = [
+      "Name,Side,Family or Group,Role,VIP,Food,Special Note,Reserved Table",
+      "Atharv Desai,Bride,Desai Parivar,Grandparent,Yes,Jain,Near Buffet,",
+      "Meera Desai,Bride,Desai Parivar,Bride Parents,Yes,Vegetarian,,T01",
+      "Rohan Kapoor,Groom,Kapoor Clan,Groom Parents,Yes,Vegetarian,,T01",
+      "Kabir Mehta,Groom,IIT Squad,Cousin,No,Non-Veg,,",
+      "Zoya Khan,Mutual,College Friends,Friend,No,Vegan,Sangeet Host,",
+    ];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "shaadi-easy-guests-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   function handleExportJson() {
@@ -121,15 +180,17 @@ export function GuestsStep({
   }
 
   function handleExportCsv() {
-    const header = "id,name,side,group,vip,dietary,fixed_table_id";
+    const header = "id,name,side,group,role,vip,dietary,special_note,fixed_table_id";
     const rows = guests.map((g) =>
       [
         g.id,
         `"${g.name.replace(/"/g, '""')}"`,
         g.side,
         `"${(g.group ?? "").replace(/"/g, '""')}"`,
+        `"${(g.role ?? "").replace(/"/g, '""')}"`,
         String(g.vip),
         `"${(g.dietary ?? "").replace(/"/g, '""')}"`,
+        `"${(g.special_note ?? "").replace(/"/g, '""')}"`,
         g.fixed_table_id ?? "",
       ].join(",")
     );
@@ -153,17 +214,20 @@ export function GuestsStep({
         if (!Array.isArray(parsed)) throw new Error("JSON must be an array of Guest objects");
         const normalized: Guest[] = parsed.slice(0, MAX_GUESTS).map((raw, idx) => {
           const item = raw as Record<string, unknown>;
-          const rawSide = String(item.side ?? "both").toLowerCase();
-          const validSide: SideType =
-            rawSide === "bride" || rawSide === "groom" || rawSide === "both" ? rawSide : "both";
+          const rel = String(item.relation ?? item.role ?? "");
+          const note = String(item.notes ?? item.special_note ?? "");
+          const explicitVip = item.vip !== undefined ? parseBool(String(item.vip)) : false;
           return {
             id: String(item.id ?? `G${String(idx + 1).padStart(3, "0")}`),
             name: String(item.name ?? `Guest ${idx + 1}`),
-            side: validSide,
+            side: parseSide(String(item.side ?? ""), rel),
             group: item.group ? String(item.group) : item.family ? String(item.family) : null,
-            vip: Boolean(item.vip),
+            relation: rel,
+            role: rel,
+            vip: explicitVip || shouldAutoTagVip(rel, note),
             dietary: item.dietary ? String(item.dietary) : null,
-            notes: item.notes ? String(item.notes) : null,
+            special_note: note,
+            notes: note,
             fixed_table_id: item.fixed_table_id ? String(item.fixed_table_id) : null,
           };
         });
@@ -171,20 +235,54 @@ export function GuestsStep({
       } else {
         const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
         if (lines.length < 2) throw new Error("CSV must contain a header and at least one guest");
+
+        const rawHeaders = parseCsvLine(lines[0]).map(normalizeHeader);
+        const colIdx = (aliases: string[]): number =>
+          rawHeaders.findIndex((h) => aliases.includes(h));
+
+        const idCol = colIdx(["id", "guest id"]);
+        const nameCol = colIdx(["name", "guest name", "full name"]);
+        const sideCol = colIdx(["side", "family side"]);
+        const groupCol = colIdx(["family group", "family or group", "family", "group", "circle"]);
+        const roleCol = colIdx(["relation", "role", "relationship", "who"]);
+        const vipCol = colIdx(["vip"]);
+        const foodCol = colIdx(["dietary", "food", "meal", "diet"]);
+        const noteCol = colIdx([
+          "notes",
+          "note",
+          "special needs",
+          "special note",
+          "special notes",
+          "requirements",
+          "accessibility",
+        ]);
+        const tableCol = colIdx(["reserved table", "table", "fixed table", "fixed table id"]);
+
         const imported: Guest[] = lines.slice(1, MAX_GUESTS + 1).map((line, idx) => {
           const cols = parseCsvLine(line);
-          const rawSide = (cols[2] ?? "both").toLowerCase();
-          const validSide: SideType =
-            rawSide === "bride" || rawSide === "groom" || rawSide === "both" ? rawSide : "both";
+          const get = (c: number, fallbackIdx?: number): string => {
+            if (c >= 0) return cols[c] ?? "";
+            if (fallbackIdx !== undefined && nameCol === -1) return cols[fallbackIdx] ?? "";
+            return "";
+          };
+
+          const rawId = get(idCol, 0).trim();
+          const guestName = get(nameCol, 1).trim() || `Guest ${idx + 1}`;
+          const rel = get(roleCol).trim();
+          const note = get(noteCol).trim();
+          const explicitVip = vipCol >= 0 ? parseBool(get(vipCol, 4)) : false;
           return {
-            id: cols[0] || `G${String(idx + 1).padStart(3, "0")}`,
-            name: cols[1] || `Guest ${idx + 1}`,
-            side: validSide,
-            group: cols[3] || null,
-            vip: cols[4]?.toLowerCase() === "true",
-            dietary: cols[5] || null,
-            notes: null,
-            fixed_table_id: cols[6] || null,
+            id: rawId || `G${String(idx + 1).padStart(3, "0")}`,
+            name: guestName,
+            side: parseSide(get(sideCol, 2), rel),
+            group: get(groupCol, 3).trim() || null,
+            relation: rel,
+            role: rel,
+            vip: explicitVip || shouldAutoTagVip(rel, note),
+            dietary: get(foodCol, 5).trim() || null,
+            special_note: note,
+            notes: note,
+            fixed_table_id: get(tableCol, 6).trim() || null,
           };
         });
         onReplaceGuests(imported);
@@ -205,7 +303,8 @@ export function GuestsStep({
             Total Guests
           </div>
           <div className="mt-1 font-display text-2xl font-bold text-maroon">
-            {stats.total} <span className="text-sm font-normal text-charcoal/50">/ {MAX_GUESTS}</span>
+            {stats.total}{" "}
+            <span className="text-sm font-normal text-charcoal/50">/ {MAX_GUESTS}</span>
           </div>
         </div>
         <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
@@ -240,13 +339,52 @@ export function GuestsStep({
         </div>
       </div>
 
+      {/* Smart Insights Detected Banner */}
+      {guests.length > 0 &&
+        (smartInsights.buffetElders.length > 0 ||
+          smartInsights.vipMandap.length > 0 ||
+          smartInsights.caretakerCount > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-gold/60 bg-gradient-to-r from-ivory-card via-amber-50/70 to-ivory-card px-5 py-3.5 shadow-sm">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5 font-display text-sm font-bold text-maroon">
+                <Sparkles className="h-4 w-4 text-gold" />
+                Smart Insights Detected from Guest List
+              </div>
+              <p className="text-xs text-charcoal/80">
+                <strong>{smartInsights.buffetElders.length}</strong> Grandparents / Elderly (Buffet
+                Zone) &bull; <strong>{smartInsights.vipMandap.length}</strong> VIP Elders (Mandap
+                Front) &bull; <strong>{smartInsights.caretakerCount}</strong> Caretaker / Attendant
+                tags
+              </p>
+              {smartApplyMessage && (
+                <p className="text-xs font-semibold text-emerald">{smartApplyMessage}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const count = onAutoApplySmartRules();
+                setSmartApplyMessage(
+                  count > 0
+                    ? `Applied ${count} smart Buffet & VIP zone rule(s) to Step 2.`
+                    : "All smart Buffet & VIP rules are already applied."
+                );
+              }}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold bg-maroon px-4 py-2 text-xs font-semibold text-gold-light shadow-sm transition hover:bg-maroon-dark"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Auto-Apply Smart Buffet &amp; VIP Rules
+            </button>
+          </div>
+        )}
+
       {/* Add Guest + Bulk Import/Export */}
       <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold text-maroon">Add Guest to Roster</h2>
             <p className="text-xs text-charcoal/65">
-              Matches backend `Guest` schema (`side`, `group`, `vip`, `dietary`, `fixed_table_id`).
+              Upload any Excel/Sheets CSV (plain-English headers supported, IDs auto-generated).
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -257,6 +395,14 @@ export function GuestsStep({
               onChange={handleFileImport}
               className="hidden"
             />
+            <button
+              type="button"
+              onClick={handleDownloadEasyTemplate}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/50 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-maroon-dark transition hover:bg-gold/20"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Download Easy CSV Template
+            </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -315,7 +461,7 @@ export function GuestsStep({
           >
             <option value="bride">Bride Side</option>
             <option value="groom">Groom Side</option>
-            <option value="both">Both Sides</option>
+            <option value="both">Both / Mutual</option>
           </select>
           <input
             type="text"
@@ -326,33 +472,48 @@ export function GuestsStep({
           />
           <input
             type="text"
-            placeholder="Dietary (e.g. Jain)"
+            placeholder="Role (e.g. Grandparent)"
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
+          />
+          <input
+            type="text"
+            placeholder="Food (e.g. Jain)"
             value={dietary}
             onChange={(e) => setDietary(e.target.value)}
             className="rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
           />
+
+          <input
+            type="text"
+            placeholder="Special Note (e.g. Near Buffet)"
+            value={specialNote}
+            onChange={(e) => setSpecialNote(e.target.value)}
+            className="rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none sm:col-span-2"
+          />
           <select
             value={fixedTableId}
             onChange={(e) => setFixedTableId(e.target.value)}
-            className="rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
+            className="rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none sm:col-span-2"
           >
-            <option value="">Any Table</option>
+            <option value="">Any Table (Unpinned)</option>
             {tables.map((t) => (
               <option key={t.id} value={t.id}>
-                Pin: {t.name}
+                Reserved: {t.name} ({t.id})
               </option>
             ))}
           </select>
 
-          <div className="flex items-center justify-between gap-3 sm:col-span-6">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-charcoal">
+          <div className="flex items-center justify-between gap-3 sm:col-span-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-charcoal">
               <input
                 type="checkbox"
                 checked={vip}
                 onChange={(e) => setVip(e.target.checked)}
                 className="h-4 w-4 rounded border-gold accent-maroon"
               />
-              Mark as VIP Elder / Immediate Family
+              VIP
             </label>
 
             <button
@@ -374,7 +535,7 @@ export function GuestsStep({
             <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-charcoal/45" />
             <input
               type="text"
-              placeholder="Search guests by name, ID, or family group..."
+              placeholder="Search guests by name, ID, family, role, or special note..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full rounded-lg border border-gold/40 bg-white py-2 pr-3 pl-9 text-sm focus:border-maroon focus:outline-none"
@@ -408,6 +569,17 @@ export function GuestsStep({
               <UserCheck className="h-3.5 w-3.5" />
               VIP Only
             </button>
+            <button
+              type="button"
+              onClick={() => setEldersOnly((prev) => !prev)}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                eldersOnly
+                  ? "bg-amber-600 text-white"
+                  : "border border-gold/40 bg-ivory text-charcoal hover:bg-gold/10"
+              }`}
+            >
+              Grandparents / Elders
+            </button>
           </div>
         </div>
 
@@ -418,8 +590,8 @@ export function GuestsStep({
                 <th className="px-3 py-2.5">ID</th>
                 <th className="px-3 py-2.5">Guest Name</th>
                 <th className="px-3 py-2.5">Side</th>
-                <th className="px-3 py-2.5">Family / Group</th>
-                <th className="px-3 py-2.5">Tags</th>
+                <th className="px-3 py-2.5">Family / Role</th>
+                <th className="px-3 py-2.5">Tags &amp; Special Notes</th>
                 <th className="px-3 py-2.5 text-right">Action</th>
               </tr>
             </thead>
@@ -441,7 +613,14 @@ export function GuestsStep({
                       {g.side}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-xs text-charcoal/80">{g.group ?? "—"}</td>
+                  <td className="px-3 py-2 text-xs text-charcoal/80">
+                    <div>{g.group ?? "—"}</div>
+                    {(g.relation || g.role) && (
+                      <div className="mt-0.5 text-[11px] font-semibold text-maroon/80">
+                        {g.relation || g.role}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
                       {g.vip && (
@@ -452,6 +631,11 @@ export function GuestsStep({
                       {g.dietary && (
                         <span className="rounded-full bg-emerald/10 px-2 py-0.5 text-[11px] font-medium text-emerald">
                           {g.dietary}
+                        </span>
+                      )}
+                      {(g.notes || g.special_note) && (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                          {g.notes || g.special_note}
                         </span>
                       )}
                       {g.fixed_table_id && (

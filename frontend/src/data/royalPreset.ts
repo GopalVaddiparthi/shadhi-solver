@@ -30,7 +30,7 @@ export function buildDefaultTables(): Table[] {
     { zone: "mandap_front", count: 8, prefix: "Mandap Front" },
     { zone: "bride_pavilion", count: 8, prefix: "Bride Pavilion" },
     { zone: "groom_pavilion", count: 8, prefix: "Groom Pavilion" },
-    { zone: "central_courtyard", count: 8, prefix: "Central Courtyard" },
+    { zone: "buffet_zone", count: 8, prefix: "Buffet Zone" },
     { zone: "garden_lounge", count: 8, prefix: "Garden Lounge" },
   ];
 
@@ -80,9 +80,12 @@ export function buildRoyalWeddingPreset(): RoyalPreset {
       name: `${first} ${last}`,
       side,
       group,
+      relation: vip ? "Grandparent" : i % 5 === 0 ? "Cousin" : "Family Guest",
+      role: vip ? "Grandparent" : i % 5 === 0 ? "Cousin" : "Family Guest",
       vip,
       dietary,
-      notes: vip ? "VIP Elder / Immediate Family" : null,
+      special_note: vip && i >= 12 && i < 20 ? "Near Buffet" : "",
+      notes: vip && i >= 12 && i < 20 ? "Wheelchair & Near Buffet" : vip ? "VIP Elder / Immediate Family" : "",
       fixed_table_id: i < 4 ? "T01" : null,
     });
   }
@@ -136,7 +139,7 @@ export function buildRoyalWeddingPreset(): RoyalPreset {
   // 10 zone_preference rules
   for (let idx = 0; idx < 10; idx++) {
     const gIdx = idx < 5 ? idx + 4 : 260 + idx;
-    const targetZone: ZoneType = idx < 5 ? "mandap_front" : "garden_lounge";
+    const targetZone: ZoneType = idx < 5 ? "mandap_front" : "buffet_zone";
     constraints.push({
       id: `ZONE_${String(idx + 1).padStart(2, "0")}`,
       type: "zone_preference",

@@ -6,7 +6,7 @@ ZoneType = Literal[
     "mandap_front",
     "bride_pavilion",
     "groom_pavilion",
-    "central_courtyard",
+    "buffet_zone",
     "garden_lounge",
 ]
 ConstraintType = Literal[
@@ -20,21 +20,37 @@ VALID_ZONES: tuple[ZoneType, ...] = (
     "mandap_front",
     "bride_pavilion",
     "groom_pavilion",
-    "central_courtyard",
+    "buffet_zone",
     "garden_lounge",
 )
 
 LEGACY_ZONE_MAP: dict[str, ZoneType] = {
     "family_wing": "bride_pavilion",
     "friends_lounge": "garden_lounge",
-    "general": "central_courtyard",
+    "general": "buffet_zone",
+    "central_courtyard": "buffet_zone",
+    "buffet_proximity": "buffet_zone",
+    "mandap front": "mandap_front",
+    "bride pavilion": "bride_pavilion",
+    "groom pavilion": "groom_pavilion",
+    "central courtyard": "buffet_zone",
+    "buffet proximity": "buffet_zone",
+    "buffet zone": "buffet_zone",
+    "near buffet": "buffet_zone",
+    "buffet": "buffet_zone",
+    "garden lounge": "garden_lounge",
 }
 
 
 def _normalize_zone(value: Any) -> Any:
     if isinstance(value, str):
         cleaned = value.strip()
-        return LEGACY_ZONE_MAP.get(cleaned, cleaned)
+        lowered = cleaned.lower().replace("_", " ")
+        if cleaned in LEGACY_ZONE_MAP:
+            return LEGACY_ZONE_MAP[cleaned]
+        if lowered in LEGACY_ZONE_MAP:
+            return LEGACY_ZONE_MAP[lowered]
+        return cleaned
     return value
 
 
@@ -52,19 +68,35 @@ class Guest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     side: SideType = "both"
     group: str | None = Field(default=None, max_length=80)
+    relation: str = Field(default="", max_length=120)
+    role: str = Field(default="", max_length=80)
     vip: bool = False
     dietary: str | None = Field(default=None, max_length=120)
-    notes: str | None = Field(default=None, max_length=250)
+    special_note: str = Field(default="", max_length=250)
+    notes: str = Field(default="", max_length=250)
     fixed_table_id: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="before")
     @classmethod
     def _normalize_family_alias(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "family" in data:
+        if isinstance(data, dict):
             copied = dict(data)
-            family_val = copied.pop("family")
-            if copied.get("group") is None:
-                copied["group"] = family_val
+            if "family" in copied:
+                family_val = copied.pop("family")
+                if copied.get("group") is None:
+                    copied["group"] = family_val
+            if copied.get("relation") is None:
+                copied["relation"] = ""
+            if copied.get("role") is None:
+                copied["role"] = ""
+            if copied.get("special_note") is None:
+                copied["special_note"] = ""
+            if copied.get("notes") is None:
+                copied["notes"] = ""
+            if not copied.get("relation") and copied.get("role"):
+                copied["relation"] = copied["role"]
+            if not copied.get("notes") and copied.get("special_note"):
+                copied["notes"] = copied["special_note"]
             return copied
         return data
 
@@ -77,7 +109,7 @@ class Table(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     name: str = Field(min_length=1, max_length=120)
     capacity: int = Field(default=10, ge=1, le=50)
-    zone: ZoneType = "central_courtyard"
+    zone: ZoneType = "buffet_zone"
 
     @model_validator(mode="before")
     @classmethod

@@ -4,7 +4,7 @@ DEFAULT_ZONE_PLAN: tuple[tuple[ZoneType, int, str], ...] = (
     ("mandap_front", 8, "Mandap Front"),
     ("bride_pavilion", 8, "Bride Pavilion"),
     ("groom_pavilion", 8, "Groom Pavilion"),
-    ("central_courtyard", 8, "Central Courtyard"),
+    ("buffet_zone", 8, "Buffet Zone"),
     ("garden_lounge", 8, "Garden Lounge"),
 )
 
