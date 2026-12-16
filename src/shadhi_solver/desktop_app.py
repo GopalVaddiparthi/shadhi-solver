@@ -1,6 +1,7 @@
 import ctypes
 import inspect
 import sys
+import tempfile
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -8,14 +9,22 @@ from pathlib import Path
 import webview
 
 if __package__:
-    from .local_server import LocalLambdaHandler, REPO_ROOT
+    from .local_server import LocalLambdaHandler
 else:
     src_dir = str(Path(__file__).resolve().parents[1])
     if src_dir not in sys.path:
         sys.path.insert(0, src_dir)
-    from shadhi_solver.local_server import LocalLambdaHandler, REPO_ROOT
+    from shadhi_solver.local_server import LocalLambdaHandler
 
-ICON_PATH = REPO_ROOT / "assets" / "shaadi_solver.ico"
+
+def get_base_dir() -> Path:
+    """Return PyInstaller _MEIPASS bundle dir when frozen, or repository root."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parents[2]
+
+
+ICON_PATH = get_base_dir() / "assets" / "shaadi_solver.ico"
 
 
 class DesktopApi:
@@ -43,7 +52,8 @@ class DesktopApi:
             else:
                 file_types = ("All files (*.*)",)
 
-            downloads_dir = str(Path.home() / "Downloads")
+            downloads_path = Path.home() / "Downloads"
+            downloads_dir = str(downloads_path) if downloads_path.is_dir() else tempfile.gettempdir()
             result = target_window.create_file_dialog(
                 dialog_type,
                 directory=downloads_dir,
@@ -107,10 +117,13 @@ def main() -> None:
     api._window = window
 
     start_kwargs: dict[str, object] = {}
-    if ICON_PATH.exists():
-        sig = inspect.signature(webview.start)
-        if "icon" in sig.parameters:
-            start_kwargs["icon"] = str(ICON_PATH)
+    sig = inspect.signature(webview.start)
+    if ICON_PATH.exists() and "icon" in sig.parameters:
+        start_kwargs["icon"] = str(ICON_PATH)
+    if "storage_path" in sig.parameters:
+        webview_cache = Path(tempfile.gettempdir()) / "ShaadiSeatingSolver" / "webview"
+        webview_cache.mkdir(parents=True, exist_ok=True)
+        start_kwargs["storage_path"] = str(webview_cache)
 
     try:
         webview.start(**start_kwargs)

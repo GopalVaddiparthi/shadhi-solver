@@ -1,5 +1,6 @@
 import json
 import mimetypes
+import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -13,7 +14,14 @@ from .handler import (
     validate_and_normalize_handler,
 )
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+def get_base_dir() -> Path:
+    """Return PyInstaller _MEIPASS bundle dir when frozen, or repository root."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parents[2]
+
+
+REPO_ROOT = get_base_dir()
 DIST_DIR = (REPO_ROOT / "frontend" / "dist").resolve()
 
 MISSING_BUILD_HTML = """<!doctype html>

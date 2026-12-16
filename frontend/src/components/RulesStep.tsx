@@ -160,6 +160,13 @@ export function RulesStep({
   const rulesFileRef = useRef<HTMLInputElement | null>(null);
 
   const isSoftRule = ruleType === "prefer_together" || ruleType === "zone_preference";
+
+  const guestMap = useMemo(() => {
+    const map = new Map<string, Guest>();
+    for (const g of guests) map.set(g.id, g);
+    return map;
+  }, [guests]);
+
   const canSubmit = Boolean(
     ruleType &&
       guestA &&
@@ -168,12 +175,6 @@ export function RulesStep({
         ? Boolean(targetZone)
         : Boolean(guestB && guestMap.has(guestB) && guestA !== guestB))
   );
-
-  const guestMap = useMemo(() => {
-    const map = new Map<string, Guest>();
-    for (const g of guests) map.set(g.id, g);
-    return map;
-  }, [guests]);
 
   const preAddWarning = useMemo(() => {
     const gA = guestMap.get(guestA);
@@ -298,7 +299,7 @@ export function RulesStep({
       }
     }
 
-    const id = `RULE_${Date.now().toString(36).toUpperCase()}_${constraints.length + 1}`;
+    const id = `RULE_${Date.now().toString(36).toUpperCase()}_${constraints.length + 1}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const newRule: ConstraintRule =
       ruleType === "zone_preference"
         ? {

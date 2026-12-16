@@ -26,6 +26,19 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundary
           <pre style={{ whiteSpace: "pre-wrap", color: "#B91C1C" }}>
             {this.state.error.message}
           </pre>
+          {this.state.error.stack && (
+            <pre
+              style={{
+                whiteSpace: "pre-wrap",
+                marginTop: "0.75rem",
+                fontSize: "0.75rem",
+                lineHeight: 1.45,
+                color: "#6B7280",
+              }}
+            >
+              {this.state.error.stack}
+            </pre>
+          )}
         </div>
       );
     }
