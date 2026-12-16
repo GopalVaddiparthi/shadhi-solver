@@ -1,91 +1,43 @@
-import { Crown, Globe, RotateCcw, Sparkles } from "lucide-react";
+import { Crown, RotateCcw, Sparkles } from "lucide-react";
+import { TopMarigoldToran } from "./WeddingDecor";
 
 interface HeaderProps {
-  apiUrl: string;
-  onApiUrlChange: (url: string) => void;
-  apiHealthy: boolean | null;
-  onCheckHealth: () => void;
-  onLoadPreset: () => void;
   onResetWorkspace: () => void;
 }
 
-export function Header({
-  apiUrl,
-  onApiUrlChange,
-  apiHealthy,
-  onCheckHealth,
-  onLoadPreset,
-  onResetWorkspace,
-}: HeaderProps) {
+export function Header({ onResetWorkspace }: HeaderProps) {
   return (
-    <header className="border-b-2 border-gold/40 bg-maroon text-ivory shadow-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-gold/60 bg-maroon-dark shadow-inner">
-            <Crown className="h-6 w-6 text-gold-light" />
-          </div>
-          <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-ivory">
-              Shaadi Seating Solver
-            </h1>
-            <p className="text-xs font-medium tracking-wider text-gold-light uppercase">
-              Royal Banquet Constraint Optimizer
-            </p>
-          </div>
-        </div>
+    <header className="relative overflow-hidden border-b-2 border-gold/55 bg-gradient-to-b from-blush/60 via-ivory-card to-ivory shadow-sm">
+      <TopMarigoldToran />
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 rounded-lg border border-gold/40 bg-maroon-dark/80 px-3 py-1.5">
-            <Globe className="h-4 w-4 text-gold-light" />
-            <label htmlFor="api-endpoint" className="sr-only">
-              API Endpoint
-            </label>
-            <input
-              id="api-endpoint"
-              type="url"
-              value={apiUrl}
-              onChange={(e) => onApiUrlChange(e.target.value)}
-              placeholder="http://127.0.0.1:8000"
-              className="w-56 bg-transparent text-xs text-ivory placeholder:text-ivory/50 focus:outline-none sm:w-64"
+      <div className="relative z-20 mx-auto flex max-w-[1060px] items-center justify-between gap-4 px-4 py-6">
+        <div className="w-10" aria-hidden="true" />
+
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-1 flex items-center gap-2">
+            <Sparkles className="animate-twinkle-soft h-3.5 w-3.5 text-gold" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-gold bg-ivory shadow-xs">
+              <Crown className="h-4 w-4 text-maroon" />
+            </div>
+            <Sparkles
+              style={{ animationDelay: "1.2s" }}
+              className="animate-twinkle-soft h-3.5 w-3.5 text-gold"
             />
-            <button
-              type="button"
-              onClick={onCheckHealth}
-              title="Ping /health endpoint"
-              className="flex items-center gap-1.5 rounded border border-gold/30 px-2 py-0.5 text-[11px] font-medium text-ivory/90 transition hover:bg-maroon"
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  apiHealthy === true
-                    ? "bg-emerald-400"
-                    : apiHealthy === false
-                      ? "bg-red-400"
-                      : "bg-gold-light/60"
-                }`}
-              />
-              {apiHealthy === true ? "Live" : apiHealthy === false ? "Offline" : "Ping"}
-            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={onLoadPreset}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-gold-light bg-gradient-to-r from-gold to-gold-light px-4 py-2 text-sm font-semibold text-maroon-dark shadow-sm transition hover:brightness-105 active:scale-[0.99]"
-          >
-            <Sparkles className="h-4 w-4" />
-            Load 400-Guest Royal Wedding Preset
-          </button>
-
-          <button
-            type="button"
-            onClick={onResetWorkspace}
-            title="Reset workspace to empty state"
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/50 bg-maroon-dark px-3.5 py-2 text-sm font-semibold text-ivory shadow-sm transition hover:border-gold-light hover:bg-maroon-dark/80 active:scale-[0.99]"
-          >
-            <RotateCcw className="h-4 w-4 text-gold-light" />
-            Reset / New
-          </button>
+          <h1 className="font-brand text-4xl font-normal tracking-wide text-maroon drop-shadow-2xs sm:text-5xl">
+            Shaadi Seating Solver
+          </h1>
         </div>
+
+        <button
+          type="button"
+          onClick={onResetWorkspace}
+          title="Reset / New"
+          aria-label="Reset / New"
+          className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border-2 border-gold/60 bg-ivory-card text-maroon shadow-xs transition hover:-translate-y-0.5 hover:border-maroon hover:bg-blush/50 hover:shadow-sm active:scale-[0.97]"
+        >
+          <RotateCcw className="h-4 w-4" />
+        </button>
       </div>
     </header>
   );

@@ -18,6 +18,8 @@ import {
   type ZoneType,
 } from "../types/solver";
 import { analyzeSmartInsights } from "../utils/semanticInsights";
+import { ScrollReveal } from "./ScrollReveal";
+import { CardCorners } from "./WeddingDecor";
 
 interface RulesStepProps {
   guests: Guest[];
@@ -145,12 +147,12 @@ export function RulesStep({
   onPrevStep,
   onNextStep,
 }: RulesStepProps) {
-  const [ruleType, setRuleType] = useState<ConstraintType>("must_separate");
-  const [guestA, setGuestA] = useState(guests[0]?.id ?? "");
-  const [guestB, setGuestB] = useState(guests[1]?.id ?? "");
+  const [ruleType, setRuleType] = useState<ConstraintType | "">("");
+  const [guestA, setGuestA] = useState("");
+  const [guestB, setGuestB] = useState("");
   const [guestAQuery, setGuestAQuery] = useState("");
   const [guestBQuery, setGuestBQuery] = useState("");
-  const [targetZone, setTargetZone] = useState<ZoneType>("mandap_front");
+  const [targetZone, setTargetZone] = useState<ZoneType | "">("");
   const [weight, setWeight] = useState(25);
   const [reason, setReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
@@ -158,6 +160,14 @@ export function RulesStep({
   const rulesFileRef = useRef<HTMLInputElement | null>(null);
 
   const isSoftRule = ruleType === "prefer_together" || ruleType === "zone_preference";
+  const canSubmit = Boolean(
+    ruleType &&
+      guestA &&
+      guestMap.has(guestA) &&
+      (ruleType === "zone_preference"
+        ? Boolean(targetZone)
+        : Boolean(guestB && guestMap.has(guestB) && guestA !== guestB))
+  );
 
   const guestMap = useMemo(() => {
     const map = new Map<string, Guest>();
@@ -262,12 +272,22 @@ export function RulesStep({
     e.preventDefault();
     setFormError(null);
 
+    if (!ruleType) {
+      setFormError("Please select a rule type.");
+      return;
+    }
+
     if (!guestA || !guestMap.has(guestA)) {
       setFormError("Please select a valid primary guest.");
       return;
     }
 
-    if (ruleType !== "zone_preference") {
+    if (ruleType === "zone_preference") {
+      if (!targetZone) {
+        setFormError("Please select a target hall zone.");
+        return;
+      }
+    } else {
       if (!guestB || !guestMap.has(guestB)) {
         setFormError("Please select a valid second guest.");
         return;
@@ -285,7 +305,7 @@ export function RulesStep({
             id,
             type: ruleType,
             guest_a: guestA,
-            target_zone: targetZone,
+            target_zone: targetZone as ZoneType,
             weight,
             reason: reason.trim() || null,
           }
@@ -299,7 +319,13 @@ export function RulesStep({
           };
 
     onAddRule(newRule);
+    setRuleType("");
+    setGuestA("");
+    setGuestB("");
+    setTargetZone("");
     setReason("");
+    setGuestAQuery("");
+    setGuestBQuery("");
   }
 
   const smartInsights = useMemo(() => analyzeSmartInsights(guests), [guests]);
@@ -437,17 +463,13 @@ export function RulesStep({
   return (
     <section className="space-y-6">
       {/* Visual Rule Builder */}
-      <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
+      <ScrollReveal delayMs={0} variant="curtain">
+        <div className="relative rounded-2xl border border-gold/45 bg-ivory-card p-6 shadow-sm">
+          <CardCorners />
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-bold text-maroon">
-              Constraint &amp; Affinity Rule Builder
-            </h2>
-            <p className="text-xs text-charcoal/65">
-              Hard rules enforce zero-violation seating; soft rules guide affinity &amp; zone
-              optimization.
-            </p>
-          </div>
+          <h2 className="font-display text-lg font-bold text-maroon">
+            Constraint &amp; Affinity Rule Builder
+          </h2>
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={rulesFileRef}
@@ -522,9 +544,10 @@ export function RulesStep({
             <label className="mb-1 block text-xs font-semibold text-charcoal/70">Rule Type</label>
             <select
               value={ruleType}
-              onChange={(e) => setRuleType(e.target.value as ConstraintType)}
+              onChange={(e) => setRuleType(e.target.value as ConstraintType | "")}
               className="w-full rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
             >
+              <option value="">Select rule type...</option>
               <option value="must_separate">Hard Grudge (must_separate)</option>
               <option value="must_sit_together">Hard Couple/Family (must_sit_together)</option>
               <option value="prefer_together">Soft Bond (prefer_together)</option>
@@ -558,6 +581,7 @@ export function RulesStep({
               onChange={(e) => setGuestA(e.target.value)}
               className="w-full rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
             >
+              <option value="">Select Guest A...</option>
               {filteredGuestsA.map((g) => (
                 <option key={g.id} value={g.id}>
                   {formatGuestOption(g)}
@@ -573,9 +597,10 @@ export function RulesStep({
               </label>
               <select
                 value={targetZone}
-                onChange={(e) => setTargetZone(e.target.value as ZoneType)}
+                onChange={(e) => setTargetZone(e.target.value as ZoneType | "")}
                 className="w-full rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
               >
+                <option value="">Select target zone...</option>
                 {VALID_ZONES.map((z) => (
                   <option key={z} value={z}>
                     {ZONE_LABELS[z].label} ({z})
@@ -610,6 +635,7 @@ export function RulesStep({
                 onChange={(e) => setGuestB(e.target.value)}
                 className="w-full rounded-lg border border-gold/40 bg-white px-3 py-2 text-sm focus:border-maroon focus:outline-none"
               >
+                <option value="">Select Guest B...</option>
                 {filteredGuestsB.map((g) => (
                   <option key={g.id} value={g.id}>
                     {formatGuestOption(g)}
@@ -650,129 +676,137 @@ export function RulesStep({
           <div className="flex items-end sm:col-span-1">
             <button
               type="submit"
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-maroon px-4 py-2 text-sm font-semibold text-ivory transition hover:bg-maroon-dark"
+              disabled={!canSubmit}
+              className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-maroon px-4 py-2 text-sm font-semibold text-ivory transition hover:bg-maroon-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add Rule
             </button>
           </div>
         </form>
-      </div>
+        </div>
+      </ScrollReveal>
 
       {/* Hard vs Soft Rule Pills */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Hard Constraints */}
-        <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display flex items-center gap-2 text-base font-bold text-maroon">
-              <ShieldAlert className="h-4 w-4 text-crimson" />
-              Hard Constraints ({hardRules.length})
-            </h3>
-            <span className="rounded-full bg-crimson/10 px-2.5 py-0.5 text-[11px] font-semibold text-crimson">
-              Zero Tolerance
-            </span>
-          </div>
-          <div className="flex max-h-80 flex-wrap gap-2 overflow-auto pr-1">
-            {hardRules.length === 0 ? (
-              <p className="text-xs text-charcoal/55">No hard constraints configured.</p>
-            ) : (
-              hardRules.map((rule) => {
-                const isSep = rule.type === "must_separate";
-                return (
-                  <div
-                    key={rule.id}
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                      isSep
-                        ? "border-crimson/35 bg-crimson/10 text-crimson"
-                        : "border-emerald/35 bg-emerald/10 text-emerald"
-                    }`}
-                  >
-                    {isSep ? (
-                      <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <Heart className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span>
-                      <strong>{isSep ? "Separate:" : "Together:"}</strong> {guestLabel(rule.guest_a)}{" "}
-                      {isSep ? "≠" : "&"} {guestLabel(rule.guest_b)}
-                      {rule.reason ? ` — ${rule.reason}` : ""}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRule(rule.id)}
-                      aria-label={`Delete rule ${rule.id}`}
-                      className="cursor-pointer rounded-full p-0.5 transition hover:bg-black/10"
+        <ScrollReveal delayMs={120} variant="bloom">
+          <div className="relative rounded-2xl border border-gold/45 bg-gradient-to-br from-ivory-card to-blush/35 p-5 shadow-sm">
+            <CardCorners />
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display flex items-center gap-2 text-base font-bold text-maroon">
+                <ShieldAlert className="h-4 w-4 text-crimson" />
+                Hard Constraints ({hardRules.length})
+              </h3>
+              <span className="rounded-full bg-blush px-2.5 py-0.5 text-[11px] font-semibold text-crimson">
+                Zero Tolerance
+              </span>
+            </div>
+            <div className="flex max-h-80 flex-wrap gap-2 overflow-auto pr-1">
+              {hardRules.length === 0 ? (
+                <p className="text-xs text-charcoal/55">No hard constraints configured.</p>
+              ) : (
+                hardRules.map((rule) => {
+                  const isSep = rule.type === "must_separate";
+                  return (
+                    <div
+                      key={rule.id}
+                      className={`animate-pill-in inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-2xs ${
+                        isSep
+                          ? "border-crimson/35 bg-blush/70 text-crimson"
+                          : "border-emerald/35 bg-emerald/10 text-emerald"
+                      }`}
                     >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })
-            )}
+                      {isSep ? (
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Heart className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>
+                        <strong>{isSep ? "Separate:" : "Together:"}</strong> {guestLabel(rule.guest_a)}{" "}
+                        {isSep ? "≠" : "&"} {guestLabel(rule.guest_b)}
+                        {rule.reason ? ` — ${rule.reason}` : ""}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRule(rule.id)}
+                        aria-label={`Delete rule ${rule.id}`}
+                        className="cursor-pointer rounded-full p-0.5 transition hover:bg-black/10"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
+        </ScrollReveal>
 
         {/* Soft Preferences */}
-        <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display flex items-center gap-2 text-base font-bold text-maroon">
-              <Sparkles className="h-4 w-4 text-gold" />
-              Soft Preferences ({softRules.length})
-            </h3>
-            <span className="rounded-full bg-gold/20 px-2.5 py-0.5 text-[11px] font-semibold text-maroon-dark">
-              Affinity Weighted
-            </span>
-          </div>
-          <div className="flex max-h-80 flex-wrap gap-2 overflow-auto pr-1">
-            {softRules.length === 0 ? (
-              <p className="text-xs text-charcoal/55">No soft preferences configured.</p>
-            ) : (
-              softRules.map((rule) => {
-                const isZone = rule.type === "zone_preference";
-                return (
-                  <div
-                    key={rule.id}
-                    className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium ${
-                      isZone
-                        ? "border-gold/50 bg-gold/15 text-maroon-dark"
-                        : "border-maroon/25 bg-maroon/10 text-maroon"
-                    }`}
-                  >
-                    {isZone ? (
-                      <MapPin className="h-3.5 w-3.5 shrink-0" />
-                    ) : (
-                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                    )}
-                    <span>
-                      {isZone ? (
-                        <>
-                          <strong>Zone:</strong> {guestLabel(rule.guest_a)} &rarr;{" "}
-                          {ZONE_LABELS[rule.target_zone as ZoneType]?.label ?? rule.target_zone}{" "}
-                          (w:{rule.weight})
-                          {rule.reason ? ` — ${rule.reason}` : ""}
-                        </>
-                      ) : (
-                        <>
-                          <strong>Prefer:</strong> {guestLabel(rule.guest_a)} +{" "}
-                          {guestLabel(rule.guest_b)} (w:{rule.weight})
-                          {rule.reason ? ` — ${rule.reason}` : ""}
-                        </>
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveRule(rule.id)}
-                      aria-label={`Delete rule ${rule.id}`}
-                      className="cursor-pointer rounded-full p-0.5 transition hover:bg-black/10"
+        <ScrollReveal delayMs={200} variant="bloom">
+          <div className="relative rounded-2xl border border-gold/45 bg-gradient-to-br from-ivory-card to-gold/15 p-5 shadow-sm">
+            <CardCorners />
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display flex items-center gap-2 text-base font-bold text-maroon">
+                <Sparkles className="h-4 w-4 text-gold" />
+                Soft Preferences ({softRules.length})
+              </h3>
+              <span className="rounded-full bg-gold/25 px-2.5 py-0.5 text-[11px] font-semibold text-maroon-dark">
+                Affinity Weighted
+              </span>
+            </div>
+            <div className="flex max-h-80 flex-wrap gap-2 overflow-auto pr-1">
+              {softRules.length === 0 ? (
+                <p className="text-xs text-charcoal/55">No soft preferences configured.</p>
+              ) : (
+                softRules.map((rule) => {
+                  const isZone = rule.type === "zone_preference";
+                  return (
+                    <div
+                      key={rule.id}
+                      className={`animate-pill-in inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-2xs ${
+                        isZone
+                          ? "border-gold/55 bg-gold/20 text-maroon-dark"
+                          : "border-maroon/25 bg-blush/50 text-maroon"
+                      }`}
                     >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                );
-              })
-            )}
+                      {isZone ? (
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      )}
+                      <span>
+                        {isZone ? (
+                          <>
+                            <strong>Zone:</strong> {guestLabel(rule.guest_a)} &rarr;{" "}
+                            {ZONE_LABELS[rule.target_zone as ZoneType]?.label ?? rule.target_zone}{" "}
+                            (w:{rule.weight})
+                            {rule.reason ? ` — ${rule.reason}` : ""}
+                          </>
+                        ) : (
+                          <>
+                            <strong>Prefer:</strong> {guestLabel(rule.guest_a)} +{" "}
+                            {guestLabel(rule.guest_b)} (w:{rule.weight})
+                            {rule.reason ? ` — ${rule.reason}` : ""}
+                          </>
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onRemoveRule(rule.id)}
+                        aria-label={`Delete rule ${rule.id}`}
+                        className="cursor-pointer rounded-full p-0.5 transition hover:bg-black/10"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
+        </ScrollReveal>
       </div>
 
       <div className="flex items-center justify-between">

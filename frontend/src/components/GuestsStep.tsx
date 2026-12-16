@@ -1,6 +1,43 @@
 import { useMemo, useRef, useState } from "react";
-import { Download, FileSpreadsheet, Plus, Search, Sparkles, Trash2, Upload, UserCheck } from "lucide-react";
-import { MAX_GUESTS, type Guest, type SideType, type Table } from "../types/solver";
+import {
+  Download,
+  FileSpreadsheet,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserCheck,
+} from "lucide-react";
+import { ScrollReveal } from "./ScrollReveal";
+import { CardCorners } from "./WeddingDecor";
+import {
+  BloomingLotusBadge,
+  CuteBrideBadge,
+  GrandparentElderBadge,
+  GroomSafaBadge,
+  RoyalRosetteSealBadge,
+} from "./WeddingIcons";
+import { type Guest, type SideType, type Table } from "../types/solver";
+
+const MAX_ROSTER_GUESTS = 400;
+
+interface PywebviewSaveResult {
+  saved?: boolean;
+  path?: string;
+  cancelled?: boolean;
+  error?: string;
+}
+
+declare global {
+  interface Window {
+    pywebview?: {
+      api?: {
+        save_file?: (filename: string, content: string) => Promise<PywebviewSaveResult>;
+      };
+    };
+  }
+}
 import {
   analyzeSmartInsights,
   inferSideFromRelation,
@@ -84,6 +121,7 @@ export function GuestsStep({
   const [vipOnly, setVipOnly] = useState(false);
   const [eldersOnly, setEldersOnly] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [smartApplyMessage, setSmartApplyMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -117,7 +155,7 @@ export function GuestsStep({
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed || guests.length >= MAX_GUESTS) return;
+    if (!trimmed || guests.length >= MAX_ROSTER_GUESTS) return;
 
     const existingIds = new Set(guests.map((g) => g.id));
     let idx = guests.length + 1;
@@ -151,6 +189,41 @@ export function GuestsStep({
     setFixedTableId("");
   }
 
+  async function saveTextFile(filename: string, content: string, mimeType: string) {
+    setSaveNotice(null);
+    setImportError(null);
+    try {
+      const pySave = window.pywebview?.api?.save_file;
+      if (pySave) {
+        const result = await pySave(filename, content);
+        if (result?.saved === true && result.path) {
+          setSaveNotice(`Saved to ${result.path}`);
+        } else if (result?.cancelled) {
+          return;
+        } else if (result?.error) {
+          setImportError(`Save failed: ${result.error}`);
+        }
+        return;
+      }
+
+      if (typeof window.pywebview !== "undefined") {
+        setImportError("Desktop save bridge unavailable");
+        return;
+      }
+
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setSaveNotice(`Downloaded ${filename}`);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : `Failed to save ${filename}`);
+    }
+  }
+
   function handleDownloadEasyTemplate() {
     const rows = [
       "Name,Side,Family or Group,Role,VIP,Food,Special Note,Reserved Table",
@@ -160,23 +233,11 @@ export function GuestsStep({
       "Kabir Mehta,Groom,IIT Squad,Cousin,No,Non-Veg,,",
       "Zoya Khan,Mutual,College Friends,Friend,No,Vegan,Sangeet Host,",
     ];
-    const blob = new Blob([rows.join("\n")], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "shaadi-easy-guests-template.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveTextFile("shaadi-easy-guests-template.csv", rows.join("\n"), "text/csv");
   }
 
   function handleExportJson() {
-    const blob = new Blob([JSON.stringify(guests, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "shaadi-guests.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveTextFile("shaadi-guests.json", JSON.stringify(guests, null, 2), "application/json");
   }
 
   function handleExportCsv() {
@@ -194,13 +255,7 @@ export function GuestsStep({
         g.fixed_table_id ?? "",
       ].join(",")
     );
-    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "shaadi-guests.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveTextFile("shaadi-guests.csv", [header, ...rows].join("\n"), "text/csv");
   }
 
   async function handleFileImport(e: React.ChangeEvent<HTMLInputElement>) {
@@ -212,7 +267,7 @@ export function GuestsStep({
       if (file.name.toLowerCase().endsWith(".json")) {
         const parsed = JSON.parse(text) as unknown;
         if (!Array.isArray(parsed)) throw new Error("JSON must be an array of Guest objects");
-        const normalized: Guest[] = parsed.slice(0, MAX_GUESTS).map((raw, idx) => {
+        const normalized: Guest[] = parsed.slice(0, MAX_ROSTER_GUESTS).map((raw, idx) => {
           const item = raw as Record<string, unknown>;
           const rel = String(item.relation ?? item.role ?? "");
           const note = String(item.notes ?? item.special_note ?? "");
@@ -258,7 +313,7 @@ export function GuestsStep({
         ]);
         const tableCol = colIdx(["reserved table", "table", "fixed table", "fixed table id"]);
 
-        const imported: Guest[] = lines.slice(1, MAX_GUESTS + 1).map((line, idx) => {
+        const imported: Guest[] = lines.slice(1, MAX_ROSTER_GUESTS + 1).map((line, idx) => {
           const cols = parseCsvLine(line);
           const get = (c: number, fallbackIdx?: number): string => {
             if (c >= 0) return cols[c] ?? "";
@@ -298,45 +353,81 @@ export function GuestsStep({
     <section className="space-y-6">
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-        <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-          <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-            Total Guests
+        <ScrollReveal delayMs={0} variant="bloom">
+          <div className="gold-shimmer-card relative rounded-2xl border-2 border-gold/45 bg-gradient-to-br from-ivory-card to-blush/35 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
+            <CardCorners />
+            <div className="flex flex-col items-center text-center">
+              <BloomingLotusBadge />
+              <div className="mt-2 text-[11px] font-bold tracking-wider text-charcoal/65 uppercase">
+                Total Guests
+              </div>
+              <div className="mt-0.5 font-display text-2xl font-bold text-maroon">
+                {stats.total}{" "}
+                <span className="text-sm font-normal text-charcoal/50">/ {MAX_ROSTER_GUESTS}</span>
+              </div>
+            </div>
           </div>
-          <div className="mt-1 font-display text-2xl font-bold text-maroon">
-            {stats.total}{" "}
-            <span className="text-sm font-normal text-charcoal/50">/ {MAX_GUESTS}</span>
+        </ScrollReveal>
+        <ScrollReveal delayMs={80} variant="bloom">
+          <div className="gold-shimmer-card relative rounded-2xl border-2 border-gold/45 bg-gradient-to-br from-ivory-card to-blush/50 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
+            <CardCorners />
+            <div className="flex flex-col items-center text-center">
+              <CuteBrideBadge />
+              <div className="mt-2 text-[11px] font-bold tracking-wider text-charcoal/65 uppercase">
+                Bride Side
+              </div>
+              <div className="mt-0.5 font-display text-2xl font-bold text-maroon">
+                {stats.bride}
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-          <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-            Bride Side
+        </ScrollReveal>
+        <ScrollReveal delayMs={160} variant="bloom">
+          <div className="gold-shimmer-card relative rounded-2xl border-2 border-gold/45 bg-gradient-to-br from-ivory-card to-amber-50/80 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
+            <CardCorners />
+            <div className="flex flex-col items-center text-center">
+              <GroomSafaBadge />
+              <div className="mt-2 text-[11px] font-bold tracking-wider text-charcoal/65 uppercase">
+                Groom Side
+              </div>
+              <div className="mt-0.5 font-display text-2xl font-bold text-charcoal">
+                {stats.groom}
+              </div>
+            </div>
           </div>
-          <div className="mt-1 font-display text-2xl font-bold text-maroon">{stats.bride}</div>
-        </div>
-        <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-          <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-            Groom Side
+        </ScrollReveal>
+        <ScrollReveal delayMs={240} variant="bloom">
+          <div className="gold-shimmer-card relative rounded-2xl border-2 border-gold/45 bg-gradient-to-br from-ivory-card to-gold/20 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
+            <CardCorners />
+            <div className="flex flex-col items-center text-center">
+              <GrandparentElderBadge />
+              <div className="mt-2 text-[11px] font-bold tracking-wider text-charcoal/65 uppercase">
+                VIP Elders
+              </div>
+              <div className="mt-0.5 font-display text-2xl font-bold text-gold">
+                {stats.vipCount}
+              </div>
+            </div>
           </div>
-          <div className="mt-1 font-display text-2xl font-bold text-charcoal">{stats.groom}</div>
-        </div>
-        <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-          <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-            VIP Elders
+        </ScrollReveal>
+        <ScrollReveal delayMs={320} variant="bloom" className="col-span-2 sm:col-span-1">
+          <div className="gold-shimmer-card relative rounded-2xl border-2 border-gold/45 bg-gradient-to-br from-ivory-card to-emerald/10 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md">
+            <CardCorners />
+            <div className="flex flex-col items-center text-center">
+              <RoyalRosetteSealBadge />
+              <div className="mt-2 text-[11px] font-bold tracking-wider text-charcoal/65 uppercase">
+                Seats Filled
+              </div>
+              <div
+                className={`mt-0.5 font-display text-xl font-bold ${
+                  stats.total > stats.totalCapacity ? "text-crimson" : "text-emerald"
+                }`}
+              >
+                {stats.total} / {stats.totalCapacity}
+              </div>
+            </div>
           </div>
-          <div className="mt-1 font-display text-2xl font-bold text-gold">{stats.vipCount}</div>
-        </div>
-        <div className="col-span-2 rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm sm:col-span-1">
-          <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-            Seats Filled
-          </div>
-          <div
-            className={`mt-1 font-display text-xl font-bold ${
-              stats.total > stats.totalCapacity ? "text-crimson" : "text-emerald"
-            }`}
-          >
-            {stats.total} / {stats.totalCapacity}
-          </div>
-        </div>
+        </ScrollReveal>
       </div>
 
       {/* Smart Insights Detected Banner */}
@@ -344,49 +435,48 @@ export function GuestsStep({
         (smartInsights.buffetElders.length > 0 ||
           smartInsights.vipMandap.length > 0 ||
           smartInsights.caretakerCount > 0) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-gold/60 bg-gradient-to-r from-ivory-card via-amber-50/70 to-ivory-card px-5 py-3.5 shadow-sm">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5 font-display text-sm font-bold text-maroon">
-                <Sparkles className="h-4 w-4 text-gold" />
-                Smart Insights Detected from Guest List
+          <ScrollReveal delayMs={120}>
+            <div className="relative flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-gold bg-gradient-to-r from-ivory-card via-gold/15 to-blush/30 px-6 py-4 shadow-sm">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-display text-base font-bold text-maroon">
+                  <Sparkles className="h-4 w-4 text-gold" />
+                  Smart Insights Detected from Guest List
+                </div>
+                <p className="text-xs text-charcoal/80">
+                  <strong>{smartInsights.buffetElders.length}</strong> Grandparents / Elderly (Buffet
+                  Zone) &bull; <strong>{smartInsights.vipMandap.length}</strong> VIP Elders (Mandap
+                  Front) &bull; <strong>{smartInsights.caretakerCount}</strong> Caretaker / Attendant
+                  tags
+                </p>
+                {smartApplyMessage && (
+                  <p className="text-xs font-semibold text-emerald">{smartApplyMessage}</p>
+                )}
               </div>
-              <p className="text-xs text-charcoal/80">
-                <strong>{smartInsights.buffetElders.length}</strong> Grandparents / Elderly (Buffet
-                Zone) &bull; <strong>{smartInsights.vipMandap.length}</strong> VIP Elders (Mandap
-                Front) &bull; <strong>{smartInsights.caretakerCount}</strong> Caretaker / Attendant
-                tags
-              </p>
-              {smartApplyMessage && (
-                <p className="text-xs font-semibold text-emerald">{smartApplyMessage}</p>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const count = onAutoApplySmartRules();
+                  setSmartApplyMessage(
+                    count > 0
+                      ? `Applied ${count} smart Buffet & VIP zone rule(s) to Step 2.`
+                      : "All smart Buffet & VIP rules are already applied."
+                  );
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-gold bg-maroon px-4 py-2 text-xs font-semibold text-gold-light shadow-sm transition hover:bg-maroon-dark"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Auto-Apply Smart Buffet &amp; VIP Rules
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                const count = onAutoApplySmartRules();
-                setSmartApplyMessage(
-                  count > 0
-                    ? `Applied ${count} smart Buffet & VIP zone rule(s) to Step 2.`
-                    : "All smart Buffet & VIP rules are already applied."
-                );
-              }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold bg-maroon px-4 py-2 text-xs font-semibold text-gold-light shadow-sm transition hover:bg-maroon-dark"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              Auto-Apply Smart Buffet &amp; VIP Rules
-            </button>
-          </div>
+          </ScrollReveal>
         )}
 
       {/* Add Guest + Bulk Import/Export */}
-      <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
+      <ScrollReveal delayMs={100} variant="curtain">
+        <div className="relative rounded-2xl border border-gold/45 bg-ivory-card p-6 shadow-sm">
+          <CardCorners />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg font-bold text-maroon">Add Guest to Roster</h2>
-            <p className="text-xs text-charcoal/65">
-              Upload any Excel/Sheets CSV (plain-English headers supported, IDs auto-generated).
-            </p>
-          </div>
+          <h2 className="font-display text-lg font-bold text-maroon">Add Guest to Roster</h2>
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileInputRef}
@@ -442,6 +532,12 @@ export function GuestsStep({
         {importError && (
           <div className="mb-3 rounded-lg border border-crimson/40 bg-crimson/10 px-3 py-2 text-xs font-medium text-crimson">
             {importError}
+          </div>
+        )}
+
+        {saveNotice && (
+          <div className="mb-3 rounded-lg border border-emerald/40 bg-emerald/10 px-3 py-2 text-xs font-medium text-emerald">
+            {saveNotice}
           </div>
         )}
 
@@ -518,18 +614,21 @@ export function GuestsStep({
 
             <button
               type="submit"
-              disabled={guests.length >= MAX_GUESTS}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-maroon px-4 py-2 text-sm font-semibold text-ivory transition hover:bg-maroon-dark disabled:opacity-50"
+              disabled={guests.length >= MAX_ROSTER_GUESTS}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-maroon px-4 py-2 text-sm font-semibold text-ivory transition hover:bg-maroon-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
               Add Guest
             </button>
           </div>
         </form>
-      </div>
+        </div>
+      </ScrollReveal>
 
       {/* Searchable Guest Roster */}
-      <div className="rounded-xl border border-gold/40 bg-ivory-card p-5 shadow-sm">
+      <ScrollReveal delayMs={160} variant="rise">
+        <div className="relative rounded-2xl border border-gold/45 bg-ivory-card p-6 shadow-sm">
+          <CardCorners />
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="relative min-w-[220px] flex-1">
             <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-charcoal/45" />
@@ -596,7 +695,7 @@ export function GuestsStep({
               </tr>
             </thead>
             <tbody className="divide-y divide-gold/15 bg-white">
-              {filteredGuests.slice(0, 150).map((g) => (
+              {filteredGuests.map((g) => (
                 <tr key={g.id} className="hover:bg-ivory/60">
                   <td className="px-3 py-2 font-mono text-xs text-charcoal/70">{g.id}</td>
                   <td className="px-3 py-2 font-medium text-charcoal">{g.name}</td>
@@ -663,7 +762,7 @@ export function GuestsStep({
 
         <div className="mt-4 flex items-center justify-between text-xs text-charcoal/65">
           <span>
-            Showing {Math.min(filteredGuests.length, 150)} of {filteredGuests.length} matching guests
+            Showing {filteredGuests.length} of {filteredGuests.length} matching guests
           </span>
           <button
             type="button"
@@ -673,7 +772,8 @@ export function GuestsStep({
             Continue to Rules &rarr;
           </button>
         </div>
-      </div>
+        </div>
+      </ScrollReveal>
     </section>
   );
 }

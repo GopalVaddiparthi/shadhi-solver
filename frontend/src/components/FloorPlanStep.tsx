@@ -1,16 +1,14 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  CheckCircle2,
+  Info,
   LayoutGrid,
   Loader2,
   Map as MapIcon,
   Sparkles,
-  Timer,
   Users,
 } from "lucide-react";
 import {
-  MAX_ITERATIONS,
   VALID_ZONES,
   ZONE_LABELS,
   type SolveResponse,
@@ -18,16 +16,13 @@ import {
   type ZoneType,
 } from "../types/solver";
 import { VisualBanquetMap } from "./VisualBanquetMap";
+import { ScrollReveal } from "./ScrollReveal";
+import { CardCorners } from "./WeddingDecor";
 
 type FloorPlanView = "map" | "cards";
 
 interface FloorPlanStepProps {
   guestCount: number;
-  tableCount: number;
-  autoConverge: boolean;
-  onAutoConvergeChange: (auto: boolean) => void;
-  maxIterations: number;
-  onMaxIterationsChange: (iters: number) => void;
   solving: boolean;
   error: string | null;
   solution: SolveResponse | null;
@@ -43,11 +38,6 @@ interface FloorPlanStepProps {
 
 export function FloorPlanStep({
   guestCount,
-  tableCount,
-  autoConverge,
-  onAutoConvergeChange,
-  maxIterations,
-  onMaxIterationsChange,
   solving,
   error,
   solution,
@@ -82,65 +72,10 @@ export function FloorPlanStep({
   return (
     <section className="space-y-6">
       {/* Optimizer Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-gold/50 bg-ivory-card p-5 shadow-sm">
-        <div>
-          <h2 className="font-display text-xl font-bold text-maroon">
-            Banquet Floor Plan &amp; SA Optimizer
-          </h2>
-          <p className="text-xs text-charcoal/70">
-            {guestCount} guests across {tableCount} tables &bull; O(1) delta Simulated Annealing
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1.5 rounded-lg border border-gold/40 bg-white px-3 py-1.5 text-xs font-semibold text-charcoal">
-            <span>SA Iterations</span>
-            <div className="ml-1 flex items-center gap-1 border-l border-gold/30 pl-2">
-              <button
-                type="button"
-                onClick={() => onAutoConvergeChange(true)}
-                className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-bold transition ${
-                  autoConverge
-                    ? "bg-maroon text-ivory"
-                    : "bg-ivory text-maroon hover:bg-gold/20"
-                }`}
-              >
-                Auto
-              </button>
-              {([25_000, 100_000, 250_000] as const).map((presetIter) => (
-                <button
-                  key={presetIter}
-                  type="button"
-                  onClick={() => {
-                    onAutoConvergeChange(false);
-                    onMaxIterationsChange(presetIter);
-                  }}
-                  className={`cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] transition ${
-                    !autoConverge && maxIterations === presetIter
-                      ? "bg-maroon text-ivory"
-                      : "bg-ivory text-maroon hover:bg-gold/20"
-                  }`}
-                >
-                  {presetIter / 1000}k
-                </button>
-              ))}
-            </div>
-            {!autoConverge && (
-              <input
-                type="number"
-                min={100}
-                max={MAX_ITERATIONS}
-                step={5000}
-                value={maxIterations}
-                onChange={(e) =>
-                  onMaxIterationsChange(
-                    Math.max(100, Math.min(MAX_ITERATIONS, Number(e.target.value) || 25_000))
-                  )
-                }
-                className="ml-1 w-20 border-l border-gold/30 pl-2 text-right font-mono text-maroon focus:outline-none"
-              />
-            )}
-          </div>
+      <ScrollReveal delayMs={0} variant="curtain">
+        <div className="gold-shimmer-card relative flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-gold/55 bg-ivory-card p-5 shadow-sm">
+          <CardCorners />
+          <h2 className="font-display text-2xl font-bold text-maroon">Banquet Floor Plan</h2>
 
           <button
             type="button"
@@ -151,17 +86,17 @@ export function FloorPlanStep({
             {solving ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Optimizing Seating...
+                Optimizing...
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
-                Optimize {guestCount}-Guest Seating
+                Optimize
               </>
             )}
           </button>
         </div>
-      </div>
+      </ScrollReveal>
 
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-crimson/40 bg-crimson/10 px-4 py-3 text-sm font-medium text-crimson">
@@ -170,73 +105,8 @@ export function FloorPlanStep({
         </div>
       )}
 
-      {/* Executive KPI Strip */}
       {solution && (
         <>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-              <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-                Solver Status
-              </div>
-              <div
-                className={`mt-1 flex items-center gap-1.5 font-display text-2xl font-bold uppercase ${
-                  solution.status === "optimal"
-                    ? "text-emerald"
-                    : solution.status === "feasible"
-                      ? "text-gold"
-                      : "text-crimson"
-                }`}
-              >
-                {solution.status === "optimal" ? (
-                  <CheckCircle2 className="h-5 w-5" />
-                ) : (
-                  <AlertTriangle className="h-5 w-5" />
-                )}
-                {solution.status}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-              <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-                Hard Violations
-              </div>
-              <div
-                className={`mt-1 font-display text-2xl font-bold ${
-                  solution.hard_violations === 0 ? "text-emerald" : "text-crimson"
-                }`}
-              >
-                {solution.hard_violations}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-              <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-                Pure Affinity Score
-              </div>
-              <div className="mt-1 font-display text-2xl font-bold text-maroon">
-                {(solution.affinity_score ?? 0).toLocaleString()}
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-gold/40 bg-ivory-card p-4 shadow-sm">
-              <div className="text-xs font-semibold tracking-wider text-charcoal/60 uppercase">
-                Solve Time
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 font-display text-2xl font-bold text-charcoal">
-                <Timer className="h-5 w-5 text-gold" />
-                {(solution.solve_time_ms ?? 0).toFixed(1)} ms
-              </div>
-              <div
-                className="mt-0.5 truncate text-[11px] font-medium text-charcoal/65"
-                title={solution.converged_reason ?? ""}
-              >
-                {autoConverge ? "Auto" : "Manual"} &bull;{" "}
-                {(solution.iterations_executed ?? solution.iterations_run ?? 0).toLocaleString()}{" "}
-                steps
-              </div>
-            </div>
-          </div>
-
           {/* Pre-Solve Conflict Diagnostics */}
           {(solution.conflict_explanations ?? []).length > 0 && (
             <div className="space-y-1.5 rounded-xl border-2 border-crimson/45 bg-crimson/10 p-4 text-xs text-crimson">
@@ -252,7 +122,7 @@ export function FloorPlanStep({
             </div>
           )}
 
-          {/* View Switcher Bar */}
+          {/* View Switcher Bar + Right-Side Hover Metrics Popover */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="inline-flex rounded-xl border border-gold/45 bg-ivory-card p-1 shadow-sm">
               <button
@@ -280,9 +150,61 @@ export function FloorPlanStep({
                 Table Cards
               </button>
             </div>
-            <span className="text-xs text-charcoal/65">
-              Click any table or seat on the map to inspect &amp; swap guests live
-            </span>
+
+            <div className="group relative">
+              <button
+                type="button"
+                aria-label="Solver metrics summary"
+                className={`inline-flex h-9 w-9 cursor-default items-center justify-center rounded-xl border bg-ivory-card shadow-sm transition ${
+                  solution.status === "optimal"
+                    ? "border-emerald/40 text-emerald"
+                    : "border-gold/60 text-maroon"
+                }`}
+              >
+                <Info className="h-4 w-4" />
+              </button>
+
+              <div className="pointer-events-none absolute top-full right-0 z-50 mt-2 w-60 rounded-xl border border-gold bg-ivory-card p-3.5 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-charcoal/70">Status:</span>
+                    <span
+                      className={`font-bold uppercase ${
+                        solution.status === "optimal"
+                          ? "text-emerald"
+                          : solution.status === "feasible"
+                            ? "text-gold"
+                            : "text-crimson"
+                      }`}
+                    >
+                      {solution.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-charcoal/70">Hard Violations:</span>
+                    <span
+                      className={`font-bold ${
+                        solution.hard_violations === 0 ? "text-emerald" : "text-crimson"
+                      }`}
+                    >
+                      {solution.hard_violations}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-charcoal/70">Affinity Score:</span>
+                    <span className="font-bold text-maroon">
+                      {(solution.affinity_score ?? 0).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-charcoal/70">Solve Time:</span>
+                    <span className="font-bold text-charcoal">
+                      {(solution.solve_time_ms ?? 0).toFixed(1)} ms
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           {viewMode === "map" ? (
@@ -430,8 +352,8 @@ export function FloorPlanStep({
             Ready to Optimize Your Banquet Floor Plan
           </h3>
           <p className="mx-auto mt-1 max-w-md text-xs text-charcoal/65">
-            Click <strong>Optimize {guestCount}-Guest Seating</strong> above to run Simulated
-            Annealing and visualize tables grouped by Hall Zone.
+            Click <strong>Optimize</strong> above to run Simulated Annealing and visualize tables
+            grouped by Hall Zone.
           </p>
         </div>
       )}

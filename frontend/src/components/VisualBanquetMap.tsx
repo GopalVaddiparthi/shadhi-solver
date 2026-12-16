@@ -5,7 +5,6 @@ import {
   Crown,
   Eye,
   EyeOff,
-  Flame,
   MapPin,
   Search,
   Sparkles,
@@ -13,6 +12,8 @@ import {
   X,
 } from "lucide-react";
 import { VALID_ZONES, ZONE_LABELS, type Guest, type SolveResponse, type TableAssignment, type ZoneType } from "../types/solver";
+import { ScrollReveal } from "./ScrollReveal";
+import { CardCorners } from "./WeddingDecor";
 
 interface VisualBanquetMapProps {
   solution: SolveResponse;
@@ -394,47 +395,53 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
         </div>
       )}
 
-      {/* Rich Hover Tooltip Bar */}
-      {hoveredSeat && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gold bg-maroon-dark px-4 py-2.5 text-xs text-ivory shadow-md">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-display text-sm font-bold text-gold-light">
-              {hoveredSeat.guest.name}
+      {/* Floating Fixed Tooltip (Zero Layout Shift / Zero Flicker) */}
+      <div
+        className={`pointer-events-none fixed bottom-5 left-1/2 z-50 w-[min(92vw,720px)] -translate-x-1/2 rounded-xl border border-gold bg-maroon-dark/95 px-4 py-2.5 text-xs text-ivory shadow-xl backdrop-blur-sm transition-opacity duration-150 ${
+          hoveredSeat ? "opacity-100" : "opacity-0"
+        }`}
+      >
+        {hoveredSeat && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-display text-sm font-bold text-gold-light">
+                {hoveredSeat.guest.name}
+              </span>
+              <span className="rounded-full bg-ivory/15 px-2 py-0.5 capitalize">
+                {hoveredSeat.guest.side}
+              </span>
+              {(hoveredSeat.guest.relation || hoveredSeat.guest.role) && (
+                <span className="rounded-full bg-gold/25 px-2 py-0.5 font-semibold text-gold-light">
+                  {hoveredSeat.guest.relation || hoveredSeat.guest.role}
+                </span>
+              )}
+              {hoveredSeat.guest.group && (
+                <span className="rounded-full bg-gold/20 px-2 py-0.5 text-gold-light">
+                  {hoveredSeat.guest.group}
+                </span>
+              )}
+              {(hoveredSeat.guest.notes || hoveredSeat.guest.special_note) && (
+                <span className="rounded-full bg-amber-500/30 px-2 py-0.5 font-semibold text-amber-200">
+                  {hoveredSeat.guest.notes || hoveredSeat.guest.special_note}
+                </span>
+              )}
+              {hoveredSeat.guest.dietary && (
+                <span className="rounded-full bg-emerald/30 px-2 py-0.5">
+                  {hoveredSeat.guest.dietary}
+                </span>
+              )}
+              {hoveredSeat.guest.fixed_table_id && (
+                <span className="rounded-full bg-ivory/20 px-2 py-0.5">
+                  Pinned: {hoveredSeat.guest.fixed_table_id}
+                </span>
+              )}
+            </div>
+            <span className="font-mono text-[11px] text-ivory/75">
+              {hoveredSeat.tableName} ({hoveredSeat.tableId}) &bull; Seat #{hoveredSeat.seatNumber}
             </span>
-            <span className="rounded-full bg-ivory/15 px-2 py-0.5 capitalize">
-              {hoveredSeat.guest.side}
-            </span>
-            {(hoveredSeat.guest.relation || hoveredSeat.guest.role) && (
-              <span className="rounded-full bg-gold/25 px-2 py-0.5 font-semibold text-gold-light">
-                {hoveredSeat.guest.relation || hoveredSeat.guest.role}
-              </span>
-            )}
-            {hoveredSeat.guest.group && (
-              <span className="rounded-full bg-gold/20 px-2 py-0.5 text-gold-light">
-                {hoveredSeat.guest.group}
-              </span>
-            )}
-            {(hoveredSeat.guest.notes || hoveredSeat.guest.special_note) && (
-              <span className="rounded-full bg-amber-500/30 px-2 py-0.5 font-semibold text-amber-200">
-                {hoveredSeat.guest.notes || hoveredSeat.guest.special_note}
-              </span>
-            )}
-            {hoveredSeat.guest.dietary && (
-              <span className="rounded-full bg-emerald/30 px-2 py-0.5">
-                {hoveredSeat.guest.dietary}
-              </span>
-            )}
-            {hoveredSeat.guest.fixed_table_id && (
-              <span className="rounded-full bg-ivory/20 px-2 py-0.5">
-                Pinned: {hoveredSeat.guest.fixed_table_id}
-              </span>
-            )}
           </div>
-          <span className="font-mono text-[11px] text-ivory/75">
-            {hoveredSeat.tableName} ({hoveredSeat.tableId}) &bull; Seat #{hoveredSeat.seatNumber}
-          </span>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Bird's-Eye Royal Marriage Mandap & 400-Guest Banquet Hall Canvas */}
@@ -443,50 +450,86 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
             selectedTable ? "lg:col-span-8" : "lg:col-span-12"
           }`}
         >
-          {/* Architectural SACRED MARRIAGE MANDAP & WEDDING STAGE */}
-          <div className="mx-auto mb-8 max-w-2xl rounded-2xl border-2 border-gold-light bg-gradient-to-b from-maroon-dark via-maroon to-maroon-dark p-4 text-center text-ivory shadow-lg">
-            {/* Floral Toran Arch */}
-            <div className="mb-2 flex items-center justify-center gap-2 text-[11px] font-semibold tracking-[0.25em] text-gold-light uppercase">
-              <span>&#10047;</span>
-              <span>Floral Toran Archway</span>
-              <span>&#10047;</span>
+          {/* Full Illustrated Indian Wedding Mandap Stage Canopy (Title Only) */}
+          <ScrollReveal delayMs={0} variant="curtain">
+            <div className="relative mx-auto mb-8 max-w-2xl overflow-hidden rounded-2xl border-2 border-gold-light bg-gradient-to-b from-maroon-dark via-maroon to-maroon-dark px-8 py-7 text-center text-ivory shadow-xl">
+              {/* Left & Right Carved Gold Pillars */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-7 border-r border-gold/60 bg-gradient-to-r from-amber-700 via-gold to-amber-600 opacity-90"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-7 border-l border-gold/60 bg-gradient-to-l from-amber-700 via-gold to-amber-600 opacity-90"
+              />
+
+              {/* Maroon Velvet Draped Curtains + Gold Tassels & Hanging Marigold Garlands */}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 640 54"
+                className="pointer-events-none absolute inset-x-0 top-0 h-12 w-full"
+                preserveAspectRatio="none"
+                fill="none"
+              >
+                {/* Pulled-back Velvet Drapes */}
+                <path d="M28 0 Q120 44 28 52 Z" fill="#4A0E1C" opacity="0.88" />
+                <path d="M612 0 Q520 44 612 52 Z" fill="#4A0E1C" opacity="0.88" />
+                {/* Sweeping Marigold Garlands */}
+                <path
+                  d="M28 6 Q160 40 320 12 Q480 40 612 6"
+                  stroke="#E8C067"
+                  strokeWidth="2.6"
+                  fill="none"
+                />
+                {[80, 140, 200, 260, 320, 380, 440, 500, 560].map((cx, idx) => (
+                  <g key={cx}>
+                    <circle
+                      cx={cx}
+                      cy={idx === 4 ? 14 : idx % 2 === 0 ? 22 : 17}
+                      r="6"
+                      fill={idx % 2 === 0 ? "#F59E0B" : "#EA580C"}
+                    />
+                    <circle
+                      cx={cx}
+                      cy={idx === 4 ? 14 : idx % 2 === 0 ? 22 : 17}
+                      r="2.6"
+                      fill="#FDE68A"
+                    />
+                  </g>
+                ))}
+                {/* Gold Curtain Tie-Back Tassels */}
+                <circle cx="48" cy="36" r="4" fill="#D4A03E" />
+                <circle cx="592" cy="36" r="4" fill="#D4A03E" />
+              </svg>
+
+              <h3 className="relative z-10 mt-3 font-display text-2xl font-bold tracking-wider text-ivory drop-shadow-xs sm:text-3xl">
+                SACRED MARRIAGE MANDAP &amp; WEDDING STAGE
+              </h3>
             </div>
-            <h3 className="font-display text-2xl font-bold tracking-wide text-ivory">
-              SACRED MARRIAGE MANDAP &amp; WEDDING STAGE
-            </h3>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-4 text-xs">
-              <div className="rounded-lg border border-gold/50 bg-maroon-dark/70 px-3 py-1.5 text-gold-light">
-                Bride &amp; Groom Dais
-              </div>
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-gold-light bg-amber-900/60 px-4 py-1.5 font-semibold text-gold-light shadow-inner">
-                <Flame className="h-4 w-4 text-amber-400" />
-                Havan Kund (Sacred Fire)
-              </div>
-              <div className="rounded-lg border border-gold/50 bg-maroon-dark/70 px-3 py-1.5 text-gold-light">
-                Immediate Elders
-              </div>
-            </div>
-          </div>
+          </ScrollReveal>
 
           <div className="space-y-8">
             {/* Row 1: Mandap Front (T01-T08) */}
             {showZone("mandap_front") && zones.mandap_front.length > 0 && (
-              <div className="rounded-xl border border-gold/40 bg-ivory-card/70 p-4">
-                <div className="mb-3 flex items-center justify-between border-b border-gold/35 pb-1.5">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-gold" />
-                    <h4 className="font-display text-base font-bold text-maroon">
-                      Mandap Front (T01–T08)
-                    </h4>
+              <ScrollReveal delayMs={80} variant="bloom">
+                <div className="relative rounded-2xl border border-gold/45 bg-gradient-to-br from-ivory-card to-gold/10 p-5 shadow-xs">
+                  <CardCorners />
+                  <div className="mb-3 flex items-center justify-between border-b border-gold/35 pb-1.5">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-gold" />
+                      <h4 className="font-display text-base font-bold text-maroon">
+                        Mandap Front (T01–T08)
+                      </h4>
+                    </div>
+                    <span className="text-xs font-semibold text-maroon/75">
+                      {zones.mandap_front.length} tables
+                    </span>
                   </div>
-                  <span className="text-xs font-semibold text-maroon/75">
-                    {zones.mandap_front.length} tables
-                  </span>
+                  <div className="flex flex-wrap justify-center gap-4">
+                    {zones.mandap_front.map(renderRadialTable)}
+                  </div>
                 </div>
-                <div className="flex flex-wrap justify-center gap-4">
-                  {zones.mandap_front.map(renderRadialTable)}
-                </div>
-              </div>
+              </ScrollReveal>
             )}
 
             {/* Row 2: Middle Wings (Bride Pavilion | Buffet Zone | Groom Pavilion) */}
@@ -498,84 +541,96 @@ export function VisualBanquetMap({ solution, onSwapOrMoveGuest }: VisualBanquetM
                 zones.groom_pavilion.length > 0) && (
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
                   {showZone("bride_pavilion") && (
-                    <div className="rounded-xl border border-maroon/25 bg-maroon/[0.03] p-4">
-                      <div className="mb-3 flex items-center justify-between border-b border-maroon/20 pb-1.5">
-                        <h4 className="font-display text-base font-bold text-maroon">
-                          Bride Pavilion (T09–T16)
-                        </h4>
-                        <span className="text-xs font-semibold text-maroon/70">
-                          {zones.bride_pavilion.length}
-                        </span>
+                    <ScrollReveal delayMs={140} variant="bloom">
+                      <div className="relative h-full rounded-2xl border border-maroon/25 bg-gradient-to-br from-ivory-card to-blush/35 p-4 shadow-xs">
+                        <CardCorners />
+                        <div className="mb-3 flex items-center justify-between border-b border-maroon/20 pb-1.5">
+                          <h4 className="font-display text-base font-bold text-maroon">
+                            Bride Pavilion (T09–T16)
+                          </h4>
+                          <span className="text-xs font-semibold text-maroon/70">
+                            {zones.bride_pavilion.length}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap justify-center gap-3">
+                          {zones.bride_pavilion.map(renderRadialTable)}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap justify-center gap-3">
-                        {zones.bride_pavilion.map(renderRadialTable)}
-                      </div>
-                    </div>
+                    </ScrollReveal>
                   )}
 
                   {showZone("buffet_zone") && (
-                    <div className="space-y-3 rounded-xl border-2 border-amber-500/45 bg-amber-50/40 p-4">
-                      {/* Architectural Royal Buffet & Dining Pavilion Banner right above Buffet Zone */}
-                      <div className="rounded-xl border border-gold bg-gradient-to-r from-maroon-dark via-maroon to-maroon-dark px-4 py-2.5 text-center text-ivory shadow-sm">
-                        <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold tracking-[0.15em] text-gold-light uppercase">
-                          <Utensils className="h-3.5 w-3.5" />
-                          Wheelchair &amp; Elder Accessible
+                    <ScrollReveal delayMs={220} variant="bloom">
+                      <div className="relative h-full space-y-3 rounded-2xl border-2 border-amber-500/45 bg-gradient-to-br from-ivory-card to-amber-50/70 p-4 shadow-xs">
+                        <CardCorners />
+                        {/* Architectural Royal Buffet & Dining Pavilion Banner right above Buffet Zone */}
+                        <div className="gold-shimmer-card rounded-xl border-2 border-gold bg-gradient-to-r from-maroon-dark via-maroon to-maroon-dark px-4 py-3 text-center text-ivory shadow-md">
+                          <div className="flex items-center justify-center gap-1.5 text-[10px] font-semibold tracking-[0.15em] text-gold-light uppercase">
+                            <Utensils className="h-3.5 w-3.5" />
+                            Wheelchair &amp; Elder Accessible
+                          </div>
+                          <div className="font-display text-sm font-bold tracking-wide text-ivory">
+                            ROYAL BUFFET &amp; DINING PAVILION
+                          </div>
                         </div>
-                        <div className="font-display text-sm font-bold tracking-wide text-ivory">
-                          ROYAL BUFFET &amp; DINING PAVILION
-                        </div>
-                      </div>
 
-                      <div className="flex items-center justify-between border-b border-amber-500/30 pb-1.5">
-                        <h4 className="font-display text-base font-bold text-maroon">
-                          Buffet Zone (T25–T32)
-                        </h4>
-                        <span className="text-xs font-semibold text-maroon/70">
-                          {zones.buffet_zone.length}
-                        </span>
+                        <div className="flex items-center justify-between border-b border-amber-500/30 pb-1.5">
+                          <h4 className="font-display text-base font-bold text-maroon">
+                            Buffet Zone (T25–T32)
+                          </h4>
+                          <span className="text-xs font-semibold text-maroon/70">
+                            {zones.buffet_zone.length}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap justify-center gap-3">
+                          {zones.buffet_zone.map(renderRadialTable)}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap justify-center gap-3">
-                        {zones.buffet_zone.map(renderRadialTable)}
-                      </div>
-                    </div>
+                    </ScrollReveal>
                   )}
 
                   {showZone("groom_pavilion") && (
-                    <div className="rounded-xl border border-gold/50 bg-gold/[0.06] p-4">
-                      <div className="mb-3 flex items-center justify-between border-b border-gold/35 pb-1.5">
-                        <h4 className="font-display text-base font-bold text-maroon">
-                          Groom Pavilion (T17–T24)
-                        </h4>
-                        <span className="text-xs font-semibold text-maroon/70">
-                          {zones.groom_pavilion.length}
-                        </span>
+                    <ScrollReveal delayMs={300} variant="bloom">
+                      <div className="relative h-full rounded-2xl border border-gold/50 bg-gradient-to-br from-ivory-card to-gold/15 p-4 shadow-xs">
+                        <CardCorners />
+                        <div className="mb-3 flex items-center justify-between border-b border-gold/35 pb-1.5">
+                          <h4 className="font-display text-base font-bold text-maroon">
+                            Groom Pavilion (T17–T24)
+                          </h4>
+                          <span className="text-xs font-semibold text-maroon/70">
+                            {zones.groom_pavilion.length}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap justify-center gap-3">
+                          {zones.groom_pavilion.map(renderRadialTable)}
+                        </div>
                       </div>
-                      <div className="flex flex-wrap justify-center gap-3">
-                        {zones.groom_pavilion.map(renderRadialTable)}
-                      </div>
-                    </div>
+                    </ScrollReveal>
                   )}
                 </div>
               )}
 
             {/* Row 3: Garden Lounge (T33-T40) */}
             {showZone("garden_lounge") && zones.garden_lounge.length > 0 && (
-              <div className="rounded-xl border border-emerald/25 bg-emerald/[0.03] p-4">
-                <div className="mb-3 flex items-center justify-between border-b border-emerald/25 pb-1.5">
-                  <div className="flex items-center gap-2">
-                    <MapPin className="h-4 w-4 text-emerald" />
-                    <h4 className="font-display text-base font-bold text-maroon">
-                      Garden Lounge (T33–T40)
-                    </h4>
+              <ScrollReveal delayMs={360} variant="bloom">
+                <div className="relative rounded-2xl border border-emerald/25 bg-gradient-to-br from-ivory-card to-emerald/5 p-5 shadow-xs">
+                  <CardCorners />
+                  <div className="mb-3 flex items-center justify-between border-b border-emerald/25 pb-1.5">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4 text-emerald" />
+                      <h4 className="font-display text-base font-bold text-maroon">
+                        Garden Lounge (T33–T40)
+                      </h4>
+                    </div>
+                    <span className="text-xs font-semibold text-maroon/75">
+                      {zones.garden_lounge.length} tables
+                    </span>
                   </div>
-                  <span className="text-xs font-semibold text-maroon/75">
-                    {zones.garden_lounge.length} tables
-                  </span>
+                  <div className="flex flex-wrap justify-center gap-4">
+                    {zones.garden_lounge.map(renderRadialTable)}
+                  </div>
                 </div>
-                <div className="flex flex-wrap justify-center gap-4">
-                  {zones.garden_lounge.map(renderRadialTable)}
-                </div>
-              </div>
+              </ScrollReveal>
             )}
           </div>
         </div>
